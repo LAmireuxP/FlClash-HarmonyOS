@@ -322,7 +322,7 @@ export interface VpnConfigResult {
   addresses: TunAddresses;
 }
 
-export function buildVpnConfig(options: VpnOptions, bundleName: string, vpnId: string): VpnConfigResult {
+export function buildVpnConfig(options: VpnOptions, bundleName: string): VpnConfigResult {
   const linkAddresses: vpnExtension.LinkAddress[] = [];
   const routes: vpnExtension.RouteInfo[] = [];
   const dns: string[] = [];
@@ -368,9 +368,6 @@ export function buildVpnConfig(options: VpnOptions, bundleName: string, vpnId: s
     isIPv6Accepted: ipv6,
     isBlocking: !options.allowBypass,
   };
-  if (vpnId.length > 0) {
-    config.vpnId = vpnId;
-  }
   const access = options.accessControlProps;
   if (access.enable) {
     if (access.mode === AccessControlMode.ACCEPT_SELECTED) {

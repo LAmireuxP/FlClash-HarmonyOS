@@ -5,7 +5,7 @@ import { WatchHandle } from '../core/CoreClient';
 import { RunId, RunObservation, SharedState, VpnOptions } from '../models/State';
 import { buildVpnConfig, tunMtuOf } from './TunConfig';
 import { NetworkObserver } from './NetworkObserver';
-import { errorMessage, logError, logWarn } from '../utils/Log';
+import { errorMessage, logError, logInfo, logWarn } from '../utils/Log';
 import {
   closeDescriptor,
   fileExists,
@@ -167,7 +167,7 @@ export class ServiceMachine {
   private frameClosedListener: (() => void) | null = null;
   private tunnelOpen: boolean = false;
   private listenersOpen: boolean = false;
-  private vpnId: string | undefined = undefined;
+  private vpnActive: boolean = false;
   private faultWatch: WatchHandle | null = null;
   private faultRun: RunId | null = null;
 
@@ -341,8 +341,8 @@ export class ServiceMachine {
           logWarn(`tun.stop failed: ${errorMessage(error as Error)}`);
         }
       }
-      if (this.vpnId !== undefined) {
-        this.vpnId = undefined;
+      if (this.vpnActive) {
+        this.vpnActive = false;
         try {
           await this.vpnConnection.destroy();
         } catch (error) {
@@ -375,19 +375,26 @@ export class ServiceMachine {
       if (!this.isCurrent(request)) {
         return false;
       }
-      if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnId !== undefined) {
+      if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnActive) {
         await this.stopResourcesInternal();
       }
       if (!this.isCurrent(request)) {
         return false;
       }
       if (options.enable) {
-        const vpnId = await this.vpnConnection.generateVpnId();
-        const built = buildVpnConfig(options, this.bundleName, vpnId);
+        const built = buildVpnConfig(options, this.bundleName);
         const fd = await this.vpnConnection.create(built.config);
+        this.vpnActive = true;
+        const routeCount = built.config.routes !== undefined ? built.config.routes.length : 0;
+        logInfo(`vpn created: fd=${fd} routes=${routeCount} dns=${built.addresses.coreDns.join(',')}`);
         if (!this.isCurrent(request)) {
           this.discardFd(fd);
-          await this.vpnConnection.destroy();
+          try {
+            await this.vpnConnection.destroy();
+            this.vpnActive = false;
+          } catch (error) {
+            logWarn(`vpn destroy failed: ${errorMessage(error as Error)}`);
+          }
           return false;
         }
         try {
@@ -400,11 +407,15 @@ export class ServiceMachine {
             (socketFd: number): Promise<boolean> => this.protect(socketFd),
           );
         } catch (error) {
-          await this.vpnConnection.destroy();
+          try {
+            await this.vpnConnection.destroy();
+            this.vpnActive = false;
+          } catch (destroyError) {
+            logWarn(`vpn destroy failed: ${errorMessage(destroyError as Error)}`);
+          }
           throw error as Error;
         }
         this.tunnelOpen = true;
-        this.vpnId = vpnId;
       }
       if (!this.isCurrent(request)) {
         await this.stopResourcesInternal();
@@ -443,8 +454,8 @@ export class ServiceMachine {
         logWarn(`tun.stop failed: ${errorMessage(error as Error)}`);
       }
     }
-    if (this.vpnId !== undefined) {
-      this.vpnId = undefined;
+    if (this.vpnActive) {
+      this.vpnActive = false;
       try {
         await this.vpnConnection.destroy();
       } catch (error) {
@@ -471,7 +482,10 @@ export class ServiceMachine {
   }
 
   private protect(fd: number): Promise<boolean> {
-    return this.vpnConnection.protect(fd).then((): boolean => true).catch((): boolean => false);
+    return this.vpnConnection.protect(fd).then((): boolean => true).catch((error: Object): boolean => {
+      logWarn(`vpn protect(${fd}) failed: ${errorMessage(error as Error)}`);
+      return false;
+    });
   }
 
   private watchFaults(run: RunId): void {
@@ -554,7 +568,7 @@ export class ServiceMachine {
     if (this.runtime !== null && this.runtime.satisfiedBy !== null) {
       return;
     }
-    if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnId !== undefined) {
+    if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnActive) {
       await this.enqueue((): Promise<void> => this.stopResourcesInternal());
     }
     this.publish();
