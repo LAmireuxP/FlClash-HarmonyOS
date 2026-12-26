@@ -4,8 +4,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/ui/appearance/appearance.dart';
-import 'package:fl_clash/ui/appearance/aura_material.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -13,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
 import 'common.dart';
+import 'group_surface.dart';
 import 'unfold.dart';
 
 const _headerInset = 10.0;
@@ -229,21 +228,6 @@ class _GroupListState extends ConsumerState<_GroupList> {
 double _rowsExtent(int rowCount, double rowExtent) =>
     rowCount == 0 ? 0 : rowCount * rowExtent + _lastRowGrowth;
 
-ShapeDecoration _liquidCoverDecoration(
-  BuildContext context,
-  OutlinedBorder shape,
-) {
-  final aura = AuraMaterial.decorationOf(
-    context,
-    shape: shape,
-    tone: AuraTone.block,
-  );
-  return ShapeDecoration(
-    gradient: aura.gradient,
-    shape: shape.copyWith(side: BorderSide.none),
-  );
-}
-
 class _GroupSliverKey extends ValueKey<String> {
   const _GroupSliverKey(super.value);
 }
@@ -403,21 +387,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         motion: _controller,
         unfoldingExtent: unfoldingExtent,
         reach: AppCorner.xl.ap(context),
-        decoration: context.isLiquid
-            ? AuraMaterial.decorationOf(
-                context,
-                shape: AppShape.vertical(
-                  top: AppCorner.none,
-                  bottom: AppCorner.xl.ap(context),
-                ),
-              )
-            : ShapeDecoration(
-                color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
-                shape: AppShape.vertical(
-                  top: AppCorner.none,
-                  bottom: AppCorner.xl.ap(context),
-                ),
-              ),
+        decoration: proxyGroupDecoration(context),
         sliver: SliverMainAxisGroup(
           slivers: [
             _rows!,
@@ -500,52 +470,18 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                 );
         }
         final (floating, lift, cover, pageColor) = state;
-        final liquid = context.isLiquid;
-        final coverShape = AppShape.all(AppCorner.none);
         return group = withHeader(
           RepaintBoundary(
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                if (coversRows)
-                  Positioned(
-                    top: -cover,
-                    left: 0,
-                    right: 0,
-                    height:
-                        cover +
-                        (liquid ? listHeaderHeight : listHeaderHeight / 2),
-                    child: liquid
-                        ? DecoratedBox(
-                            decoration: _liquidCoverDecoration(
-                              context,
-                              coverShape,
-                            ),
-                          )
-                        : ColoredBox(color: pageColor),
-                  ),
+                ...proxyStickyDecals(
+                  context,
+                  cover: cover,
+                  pageColor: pageColor,
+                  coversRows: coversRows,
+                ),
                 buildHeader(floating: floating, lift: lift),
-                if (liquid)
-                  Positioned(
-                    top: listHeaderHeight,
-                    left: 0,
-                    right: 0,
-                    height: 24,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              pageColor.withValues(alpha: 0.72),
-                              pageColor.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
