@@ -320,7 +320,7 @@ jobs:
         shell: bash
         run: |
           cd dist
-          sha256sum ./*.hap > SHA256SUMS
+          sha256sum *.hap > SHA256SUMS
 
       - name: Release
         uses: softprops/action-gh-release@v2
