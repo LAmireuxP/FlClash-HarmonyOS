@@ -161,7 +161,7 @@ const List<DashboardWidget> androidDefaultDashboardWidgets = [
 ];
 
 /// The field default keeps the shared list because it must be const.
-final List<DashboardWidget> platformDefaultDashboardWidgets = system.isAndroid
+final List<DashboardWidget> platformDefaultDashboardWidgets = system.isMobile
     ? androidDefaultDashboardWidgets
     : defaultDashboardWidgets;
 
@@ -594,6 +594,13 @@ Object? _readLiquidGlass(Map<dynamic, dynamic> json, String key) {
   };
 }
 
+Object? _readInterfaceStyle(Map<dynamic, dynamic> json, String key) {
+  final value = json[key];
+  return InterfaceStyle.values.any((style) => style.name == value)
+      ? value
+      : null;
+}
+
 @freezed
 abstract class ThemeProps with _$ThemeProps {
   const factory ThemeProps({
@@ -606,6 +613,9 @@ abstract class ThemeProps with _$ThemeProps {
     @Default(false) bool pureBlack,
     @Default(false) bool sidebarBlur,
     @Default(false) bool filledPrefixIcons,
+    @Default(InterfaceStyle.classic)
+    @JsonKey(readValue: _readInterfaceStyle)
+    InterfaceStyle interfaceStyle,
     @Default(LiquidGlassMode.none)
     @JsonKey(readValue: _readLiquidGlass)
     LiquidGlassMode liquidGlass,

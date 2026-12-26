@@ -52,7 +52,11 @@ class _FakeService implements Service {
   }
 
   @override
-  Future<String> syncState(SharedState state) async {
+  Future<String> syncState(
+    SharedState state, {
+    String secret = '',
+    String hostCredential = '',
+  }) async {
     _record('syncState');
     if (syncException case final exception?) {
       throw exception;

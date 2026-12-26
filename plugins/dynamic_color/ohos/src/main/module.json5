@@ -1,0 +1,10 @@
+{
+  "module": {
+    "name": "dynamic_color",
+    "type": "har",
+    "deviceTypes": [
+      "default",
+      "tablet"
+    ]
+  }
+}

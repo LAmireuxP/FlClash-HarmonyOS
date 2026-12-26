@@ -13,13 +13,16 @@ enum SupportPlatform {
   Windows,
   MacOS,
   Linux,
-  Android;
+  Android,
+  Ohos;
 
   static SupportPlatform get currentPlatform {
     if (system.isWindows) {
       return SupportPlatform.Windows;
     } else if (system.isMacOS) {
       return SupportPlatform.MacOS;
+    } else if (system.isOhos) {
+      return SupportPlatform.Ohos;
     } else if (Platform.isLinux) {
       return SupportPlatform.Linux;
     } else if (system.isAndroid) {
@@ -457,7 +460,7 @@ enum DashboardWidget {
   currentOutbound,
   networkSpeed,
   outboundMode,
-  vpnButton(platforms: [SupportPlatform.Android]),
+  vpnButton(platforms: [SupportPlatform.Android, SupportPlatform.Ohos]),
   networkTakeover(platforms: desktopPlatforms),
   serviceStatus,
   profiles,
@@ -1133,6 +1136,8 @@ enum TabAnimation { slide, fade }
 enum UpdateChannel { stable, pre }
 
 enum LiquidGlassMode { none, standard, ultra }
+
+enum InterfaceStyle { classic, liquid }
 
 enum Language { yaml, javaScript, json, ini, xml, text }
 

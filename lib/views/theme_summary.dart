@@ -128,6 +128,10 @@ class ThemeSummary extends ConsumerWidget {
                     theme.colorStyle.label,
                   ),
                   capsule(
+                    const GlyphIcon(AppGlyphs.paintbrush, size: 16),
+                    theme.interfaceStyle.label,
+                  ),
+                  capsule(
                     _bar(colors),
                     floating ? strings.floating : strings.docked,
                   ),

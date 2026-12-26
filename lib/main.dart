@@ -68,8 +68,7 @@ Widget guardedRoot(Widget app) => HeldEscapeGuard(child: app);
 
 @visibleForTesting
 Widget buildAppRoot(ProviderContainer container) {
-  if (defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS) {
+  if (system.isMobile || defaultTargetPlatform == TargetPlatform.iOS) {
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final view = dispatcher.implicitView ?? dispatcher.views.firstOrNull;
     if (view != null &&

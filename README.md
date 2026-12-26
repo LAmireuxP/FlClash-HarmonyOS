@@ -124,6 +124,7 @@ Packages land in `dist/`. The Go core and the Rust libraries are compiled as par
 | Windows | GCC (MinGW-w64) for the core and [Inno Setup](https://jrsoftware.org/isinfo.php) 6 for the installer. |
 | macOS | Xcode and Node.js. The script installs `appdmg` through npm. |
 | Linux | Debian or Ubuntu. The script installs the build packages with apt and downloads `appimagetool`. |
+| HarmonyOS NEXT | OpenHarmony SDK with the NDK and the Flutter OpenHarmony SDK. Run `bash tool/build_ohos.sh --env pre`; see [`ohos/README.md`](ohos/README.md). |
 
 Run `dart run tool/package.dart --help` for the remaining options, such as `--targets` to build only some package formats or `--dry-run` to list the files a run would write.
 

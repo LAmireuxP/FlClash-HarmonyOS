@@ -26,3 +26,5 @@ flutter:
         pluginClass: DynamicColorPlugin
       windows:
         pluginClass: DynamicColorPluginCApi
+      ohos:
+        pluginClass: DynamicColorPlugin

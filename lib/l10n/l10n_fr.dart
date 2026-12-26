@@ -5476,4 +5476,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => 'Non généré';
+
+  @override
+  String get interfaceStyle => 'Style d’interface';
+
+  @override
+  String get interfaceStyleClassic => 'Classique';
+
+  @override
+  String get interfaceStyleLiquid => 'Aura liquide';
 }

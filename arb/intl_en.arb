@@ -1769,5 +1769,8 @@
   "certificate": "Certificate",
   "mitmNoCertificateTip": "Decrypting HTTPS needs a root certificate that FlClash generates on this device.",
   "generate": "Generate",
-  "mitmTrustNotGenerated": "Not generated"
+  "mitmTrustNotGenerated": "Not generated",
+  "interfaceStyle": "Interface style",
+  "interfaceStyleClassic": "Classic",
+  "interfaceStyleLiquid": "Liquid Aura"
 }

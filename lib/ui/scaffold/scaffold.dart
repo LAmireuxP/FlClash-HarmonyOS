@@ -4,6 +4,8 @@ import 'dart:ui' show ImageFilter, lerpDouble;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_backdrop.dart';
 import 'package:fl_clash/ui/icons/app_glyphs.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -608,7 +610,11 @@ class ScaffoldState extends State<Scaffold>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(VoidCallback? backAction, _SheetForm form) {
+  PreferredSizeWidget _buildAppBar(
+    VoidCallback? backAction,
+    _SheetForm form,
+    Color? barColor,
+  ) {
     final isCompact = form.isCompact;
     final isMobileView = ViewScope.isMobileOf(context);
     final pushed =
@@ -624,7 +630,7 @@ class ScaffoldState extends State<Scaffold>
     final uncovered = ReverseAnimation(sheetCoverOf(context));
     return ScaffoldBar(
       isCompact: isCompact,
-      backgroundColor: widget.backgroundColor,
+      backgroundColor: barColor,
       loading: _loadingNotifier,
       listenable: Listenable.merge([_appBarState, _searchCovered]),
       builder: (_) {
@@ -721,9 +727,25 @@ class ScaffoldState extends State<Scaffold>
     final keywords = widget.keywords;
     final header = widget.header;
     final docked = form.dockedSearch;
+    final pageColor = SurfaceLevel.page.colorOf(context.colorScheme);
+    final liquidPage =
+        context.isLiquid &&
+        !ScaffoldSurface.of(context).isModal &&
+        (widget.backgroundColor == null || widget.backgroundColor == pageColor);
+    final barColor = liquidPage
+        ? pageColor.withValues(alpha: 0.86)
+        : widget.backgroundColor;
     return PrismScaffold(
-      bar: _buildAppBar(backAction, form),
-      body: SortModeScope(sorting: _sorting, child: widget.body),
+      bar: _buildAppBar(backAction, form, barColor),
+      body: liquidPage
+          ? Stack(
+              fit: StackFit.passthrough,
+              children: [
+                const Positioned.fill(child: AuraBackdrop()),
+                SortModeScope(sorting: _sorting, child: widget.body),
+              ],
+            )
+          : SortModeScope(sorting: _sorting, child: widget.body),
       headerListenable: keywords,
       headerBuilder: header != null
           ? (_) => header
@@ -758,7 +780,9 @@ class ScaffoldState extends State<Scaffold>
               onCancel: _closeSheet,
             )
           : null,
-      backgroundColor: widget.backgroundColor,
+      backgroundColor: liquidPage
+          ? const Color(0x00000000)
+          : widget.backgroundColor,
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
     );
   }

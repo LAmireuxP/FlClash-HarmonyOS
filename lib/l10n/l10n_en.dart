@@ -5418,4 +5418,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => 'Not generated';
+
+  @override
+  String get interfaceStyle => 'Interface style';
+
+  @override
+  String get interfaceStyleClassic => 'Classic';
+
+  @override
+  String get interfaceStyleLiquid => 'Liquid Aura';
 }

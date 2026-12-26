@@ -526,6 +526,12 @@ _ThemeProps _$ThemePropsFromJson(Map<String, dynamic> json) => _ThemeProps(
   pureBlack: json['pureBlack'] as bool? ?? false,
   sidebarBlur: json['sidebarBlur'] as bool? ?? false,
   filledPrefixIcons: json['filledPrefixIcons'] as bool? ?? false,
+  interfaceStyle:
+      $enumDecodeNullable(
+        _$InterfaceStyleEnumMap,
+        _readInterfaceStyle(json, 'interfaceStyle'),
+      ) ??
+      InterfaceStyle.classic,
   liquidGlass:
       $enumDecodeNullable(
         _$LiquidGlassModeEnumMap,
@@ -547,6 +553,7 @@ Map<String, dynamic> _$ThemePropsToJson(_ThemeProps instance) =>
       'pureBlack': instance.pureBlack,
       'sidebarBlur': instance.sidebarBlur,
       'filledPrefixIcons': instance.filledPrefixIcons,
+      'interfaceStyle': _$InterfaceStyleEnumMap[instance.interfaceStyle]!,
       'liquidGlass': _$LiquidGlassModeEnumMap[instance.liquidGlass]!,
       'textScale': instance.textScale,
       'systemFontFamily': instance.fontFamily,
@@ -563,6 +570,11 @@ const _$ColorStyleEnumMap = {
   ColorStyle.tinted: 'tinted',
   ColorStyle.soft: 'soft',
   ColorStyle.monochrome: 'monochrome',
+};
+
+const _$InterfaceStyleEnumMap = {
+  InterfaceStyle.classic: 'classic',
+  InterfaceStyle.liquid: 'liquid',
 };
 
 const _$LiquidGlassModeEnumMap = {

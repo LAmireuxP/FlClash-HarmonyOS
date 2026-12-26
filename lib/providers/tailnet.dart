@@ -146,7 +146,12 @@ class TailnetSignIn extends _$TailnetSignIn {
           return;
         }
       }
-      await launchUrl(Uri.parse(url));
+      await launchUrl(
+        Uri.parse(url),
+        mode: system.isOhos
+            ? LaunchMode.externalApplication
+            : LaunchMode.platformDefault,
+      );
     } catch (error) {
       if (ref.mounted && !watch.closed) {
         dialogs.showBanner(

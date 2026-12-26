@@ -5473,4 +5473,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => 'No generado';
+
+  @override
+  String get interfaceStyle => 'Estilo de interfaz';
+
+  @override
+  String get interfaceStyleClassic => 'Clásico';
+
+  @override
+  String get interfaceStyleLiquid => 'Aura líquida';
 }

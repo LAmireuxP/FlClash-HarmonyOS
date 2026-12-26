@@ -5260,4 +5260,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => '생성되지 않음';
+
+  @override
+  String get interfaceStyle => '인터페이스 스타일';
+
+  @override
+  String get interfaceStyleClassic => '클래식';
+
+  @override
+  String get interfaceStyleLiquid => '리퀴드 오라';
 }

@@ -18,7 +18,7 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
 
   factory CoreController() {
     return _instance ??= CoreController._(
-      system.isAndroid ? coreLib! : coreService!,
+      system.isMobile ? coreLib! : coreService!,
     );
   }
 
@@ -48,8 +48,9 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
         final asset = 'assets/data/$geoFileName';
         // rootBundle inflates the asset on the platform thread, which Android
         // shares with the UI: the files stall frames for over 100 ms.
-        if (app case final app?) {
-          await app.extractAsset(asset, geoFile.path);
+        final appSource = app;
+        if (system.isAndroid && appSource != null) {
+          await appSource.extractAsset(asset, geoFile.path);
           continue;
         }
         final data = await rootBundle.load(asset);

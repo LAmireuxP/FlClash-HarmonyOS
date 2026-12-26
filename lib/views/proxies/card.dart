@@ -4,6 +4,9 @@ import 'package:fl_clash/models/custom_proxy_names.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
+import 'package:fl_clash/ui/appearance/liquid_motion.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -190,6 +193,35 @@ class ProxyCard extends ConsumerWidget {
             (profile) => profile?.type == ProfileType.custom,
           ),
         );
+        final liquid = context.isLiquid;
+        final card = Card(
+          radius: AppCorner.lg,
+          fill: liquid ? const Color(0x00000000) : null,
+          enterActionsOnRight: true,
+          key: key,
+          onPressed: () => _handleSelect(ref),
+          isSelected: inUse,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Expanded(child: proxyNameText),
+                  if (pinned)
+                    SelectionBadge(glyph: Glyphs.pin, tonal: !inUse)
+                  else if (inUse)
+                    const SelectionBadge(),
+                ],
+              ),
+              const SizedBox(height: 8),
+              details,
+            ],
+          ),
+        );
         return ContextMenuRegion(
           menuItems: _menuItems(
             context,
@@ -198,33 +230,13 @@ class ProxyCard extends ConsumerWidget {
             pinned: pinned,
             addable: _isAddableToLocal(proxy, isCustomProfile: isCustomProfile),
           ),
-          child: Card(
-            radius: AppCorner.lg,
-            enterActionsOnRight: true,
-            key: key,
-            onPressed: () => _handleSelect(ref),
-            isSelected: inUse,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Expanded(child: proxyNameText),
-                    if (pinned)
-                      SelectionBadge(glyph: Glyphs.pin, tonal: !inUse)
-                    else if (inUse)
-                      const SelectionBadge(),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                details,
-              ],
-            ),
-          ),
+          child: liquid
+              ? AuraMaterial(
+                  shape: AppShape.all(AppCorner.lg),
+                  selected: inUse,
+                  child: card,
+                )
+              : card,
         );
       },
     );
@@ -252,6 +264,48 @@ class _ProxyDesc extends ConsumerWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
+    );
+  }
+}
+
+class _AuraDelayCapsule extends StatelessWidget {
+  const _AuraDelayCapsule({
+    required this.delay,
+    required this.color,
+    required this.child,
+  });
+
+  final int delay;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = context.disableAnimations;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(delay),
+      tween: Tween(begin: reduce ? 1 : 0.92, end: 1),
+      duration: context.motionDuration(const Duration(milliseconds: 250)),
+      curve: LiquidMotion.snappy,
+      builder: (context, scale, child) => Transform.scale(
+        scale: scale,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: color.withValues(alpha: 0.14),
+            shape: AppShape.full.copyWith(
+              side: BorderSide(
+                color: color.withValues(alpha: 0.28),
+                width: 0.8,
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            child: child,
+          ),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -379,11 +433,12 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       ),
                     }),
                   )
-                : GestureDetector(
-                    onTap: _handleTestCurrentDelay,
-                    child: _withFocusRing(
-                      context,
-                      Text(
+                : Builder(
+                    builder: (context) {
+                      final color =
+                          context.colorScheme.delayColor(delay) ??
+                          context.colorScheme.onSurfaceVariant;
+                      final label = Text(
                         delay > 0
                             ? '$delay ms'
                             : delayFailureText(delay, context.appLocalizations),
@@ -392,10 +447,23 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                             .of(context, emphasized: true)
                             .copyWith(
                               overflow: TextOverflow.ellipsis,
-                              color: context.colorScheme.delayColor(delay),
+                              color: color,
                             ),
-                      ),
-                    ),
+                      );
+                      return GestureDetector(
+                        onTap: _handleTestCurrentDelay,
+                        child: _withFocusRing(
+                          context,
+                          context.isLiquid
+                              ? _AuraDelayCapsule(
+                                  delay: delay,
+                                  color: color,
+                                  child: label,
+                                )
+                              : label,
+                        ),
+                      );
+                    },
                   ),
           ),
         ),

@@ -1,0 +1,182 @@
+diff --git a/lib/scroll_behavior.dart b/lib/scroll_behavior.dart
+index ab6a9b1..afca5d9 100644
+--- a/lib/scroll_behavior.dart
++++ b/lib/scroll_behavior.dart
+@@ -6,14 +6,10 @@ import 'package:flutter/widgets.dart';
+ import 'package:prism_ui/scroll.dart';
+ import 'package:prism_ui/theme_data.dart';
+ 
+-bool isTouchPlatform(TargetPlatform platform) => switch (platform) {
+-  TargetPlatform.android ||
+-  TargetPlatform.iOS ||
+-  TargetPlatform.fuchsia => true,
+-  TargetPlatform.linux ||
+-  TargetPlatform.macOS ||
+-  TargetPlatform.windows => false,
+-};
++bool isTouchPlatform(TargetPlatform platform) =>
++    platform != TargetPlatform.linux &&
++    platform != TargetPlatform.macOS &&
++    platform != TargetPlatform.windows;
+ 
+ class BaseScrollBehavior extends ScrollBehavior {
+   const BaseScrollBehavior({this.scrollbarPadding = EdgeInsets.zero});
+@@ -56,22 +52,28 @@ class BaseScrollBehavior extends ScrollBehavior {
+     Widget child,
+     ScrollableDetails details,
+   ) {
+-    return switch (getPlatform(context)) {
+-      TargetPlatform.android => StretchingOverscrollIndicator(
++    final platform = getPlatform(context);
++    if (platform == TargetPlatform.fuchsia) {
++      return GlowingOverscrollIndicator(
+         axisDirection: details.direction,
+-        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
++        color: Theme.of(context).colorScheme.secondary,
+         child: child,
+-      ),
+-      TargetPlatform.fuchsia => GlowingOverscrollIndicator(
++      );
++    }
++    final otherMobile =
++        platform != TargetPlatform.iOS &&
++        platform != TargetPlatform.fuchsia &&
++        platform != TargetPlatform.macOS &&
++        platform != TargetPlatform.linux &&
++        platform != TargetPlatform.windows;
++    if (platform == TargetPlatform.android || otherMobile) {
++      return StretchingOverscrollIndicator(
+         axisDirection: details.direction,
+-        color: Theme.of(context).colorScheme.secondary,
++        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
+         child: child,
+-      ),
+-      TargetPlatform.iOS ||
+-      TargetPlatform.linux ||
+-      TargetPlatform.macOS ||
+-      TargetPlatform.windows => child,
+-    };
++      );
++    }
++    return child;
+   }
+ 
+   @override
+diff --git a/lib/side_sheet.dart b/lib/side_sheet.dart
+index c683eae..df74ec6 100644
+--- a/lib/side_sheet.dart
++++ b/lib/side_sheet.dart
+@@ -250,16 +250,11 @@ class _ModalSideSheet<T> extends StatefulWidget {
+ 
+ class _ModalSideSheetState<T> extends State<_ModalSideSheet<T>> {
+   String _getRouteLabel(UiLocalizations localizations) {
+-    switch (defaultTargetPlatform) {
+-      case TargetPlatform.iOS:
+-      case TargetPlatform.macOS:
+-        return '';
+-      case TargetPlatform.android:
+-      case TargetPlatform.fuchsia:
+-      case TargetPlatform.linux:
+-      case TargetPlatform.windows:
+-        return localizations.dialog;
++    if (defaultTargetPlatform == TargetPlatform.iOS ||
++        defaultTargetPlatform == TargetPlatform.macOS) {
++      return '';
+     }
++    return localizations.dialog;
+   }
+ 
+   EdgeInsets _getNewClipDetails(Size topLayerSize) {
+diff --git a/lib/text_selection_controls.dart b/lib/text_selection_controls.dart
+index 4e53895..aef4f73 100644
+--- a/lib/text_selection_controls.dart
++++ b/lib/text_selection_controls.dart
+@@ -14,24 +14,20 @@ const _knobReach = _knobDiameter - _knobOverlap;
+ Color textSelectionColorOf(ColorScheme colorScheme) => colorScheme.primary
+     .withValues(alpha: colorScheme.brightness == Brightness.dark ? 0.35 : 0.2);
+ 
+-bool get isDesktopPlatform => switch (defaultTargetPlatform) {
+-  TargetPlatform.macOS ||
+-  TargetPlatform.linux ||
+-  TargetPlatform.windows => true,
+-  TargetPlatform.android ||
+-  TargetPlatform.iOS ||
+-  TargetPlatform.fuchsia => false,
+-};
++bool get isDesktopPlatform =>
++    defaultTargetPlatform == TargetPlatform.macOS ||
++    defaultTargetPlatform == TargetPlatform.linux ||
++    defaultTargetPlatform == TargetPlatform.windows;
++
++bool _isDesktop(TargetPlatform platform) =>
++    platform == TargetPlatform.macOS ||
++    platform == TargetPlatform.linux ||
++    platform == TargetPlatform.windows;
+ 
+ TextSelectionControls textSelectionControlsFor(TargetPlatform platform) =>
+-    switch (platform) {
+-      TargetPlatform.android ||
+-      TargetPlatform.iOS ||
+-      TargetPlatform.fuchsia => _touchTextSelectionControls,
+-      TargetPlatform.macOS ||
+-      TargetPlatform.linux ||
+-      TargetPlatform.windows => _pointerTextSelectionControls,
+-    };
++    _isDesktop(platform)
++    ? _pointerTextSelectionControls
++    : _touchTextSelectionControls;
+ 
+ final TextSelectionControls _touchTextSelectionControls =
+     _TouchTextSelectionControls();
+diff --git a/lib/theme_data.dart b/lib/theme_data.dart
+index f5c0321..467acbd 100644
+--- a/lib/theme_data.dart
++++ b/lib/theme_data.dart
+@@ -62,6 +62,7 @@ ColorScheme _defaultScheme(Brightness brightness) =>
+   TargetPlatform.macOS => (family: '.AppleSystemUIFont', fallback: null),
+   TargetPlatform.windows => (family: 'Segoe UI', fallback: null),
+   TargetPlatform.linux => (family: 'Roboto', fallback: _linuxFallback),
++  TargetPlatform.ohos => (family: 'HarmonyOS Sans', fallback: null),
+ };
+ 
+ class ThemeData {
+@@ -75,12 +76,10 @@ class ThemeData {
+   }) {
+     final scheme =
+         colorScheme ?? _defaultScheme(brightness ?? Brightness.light);
+-    final desktop = switch (defaultTargetPlatform) {
+-      TargetPlatform.macOS ||
+-      TargetPlatform.windows ||
+-      TargetPlatform.linux => true,
+-      _ => false,
+-    };
++    final desktop =
++        defaultTargetPlatform == TargetPlatform.macOS ||
++        defaultTargetPlatform == TargetPlatform.windows ||
++        defaultTargetPlatform == TargetPlatform.linux;
+     return ThemeData._(
+       colorScheme: scheme,
+       elevatedColorScheme: scheme.elevated,
+diff --git a/lib/tooltip.dart b/lib/tooltip.dart
+index c63c402..5819934 100644
+--- a/lib/tooltip.dart
++++ b/lib/tooltip.dart
+@@ -55,14 +55,10 @@ class _TooltipBox extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final desktop = switch (defaultTargetPlatform) {
+-      TargetPlatform.macOS ||
+-      TargetPlatform.linux ||
+-      TargetPlatform.windows => true,
+-      TargetPlatform.android ||
+-      TargetPlatform.fuchsia ||
+-      TargetPlatform.iOS => false,
+-    };
++    final desktop =
++        defaultTargetPlatform == TargetPlatform.macOS ||
++        defaultTargetPlatform == TargetPlatform.linux ||
++        defaultTargetPlatform == TargetPlatform.windows;
+     final dark = Theme.brightnessOf(context) == Brightness.dark;
+     final style = AppTextStyle.subheadline
+         .of(context)

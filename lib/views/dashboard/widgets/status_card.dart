@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/liquid_motion.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -94,6 +98,15 @@ class StatusCard extends ConsumerWidget {
             },
           ),
         ),
+        if (context.isLiquid)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: _StatusAuraGlow(
+                running: animate,
+                centerFromEnd: button.end + button.slot / 2,
+              ),
+            ),
+          ),
         Row(
           spacing: metrics.gap,
           children: [
@@ -149,6 +162,72 @@ class StatusCard extends ConsumerWidget {
       child: content,
     );
   }
+}
+
+class _StatusAuraGlow extends StatelessWidget {
+  const _StatusAuraGlow({required this.running, required this.centerFromEnd});
+
+  final bool running;
+  final double centerFromEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colorScheme.primary;
+    return RepaintBoundary(
+      child: AuraBreath(
+        active: running,
+        staticValue: 0.5,
+        builder: (context, t) => CustomPaint(
+          painter: _StatusGlowPainter(
+            color: color,
+            alpha: running ? 0.35 + 0.27 * t : 0,
+            centerFromEnd: centerFromEnd,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusGlowPainter extends CustomPainter {
+  const _StatusGlowPainter({
+    required this.color,
+    required this.alpha,
+    required this.centerFromEnd,
+  });
+
+  final Color color;
+  final double alpha;
+  final double centerFromEnd;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (alpha <= 0 || size.isEmpty) {
+      return;
+    }
+    final center = Offset(size.width - centerFromEnd, size.height / 2);
+    final radius = math.max(size.width, size.height) * 0.55;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: alpha * 0.55),
+            color.withValues(alpha: alpha * 0.18),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.55, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StatusGlowPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.alpha != alpha ||
+      oldDelegate.centerFromEnd != centerFromEnd;
 }
 
 /// The title the status card opens with, beside the tunnel's state.

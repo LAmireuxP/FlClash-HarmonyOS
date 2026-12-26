@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' show ClipOp;
 
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
+import 'package:fl_clash/ui/appearance/liquid_motion.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -59,10 +62,13 @@ class DashboardCard extends StatelessWidget {
       ),
     );
     final onTap = this.onTap;
+    final liquid = context.isLiquid;
     final color = DashboardColors.of(context).card;
     final card = Container(
       clipBehavior: clipBehavior,
-      decoration: ShapeDecoration(color: color, shape: shape),
+      decoration: liquid
+          ? AuraMaterial.decorationOf(context, shape: shape)
+          : ShapeDecoration(color: color, shape: shape),
       foregroundDecoration: side == BorderSide.none
           ? null
           : ShapeDecoration(shape: shape.copyWith(side: side)),
@@ -80,15 +86,15 @@ class DashboardCard extends StatelessWidget {
       painter: _CardShadowPainter(
         shape: shape,
         shadows: DashboardShadows.e1(context),
-        opaque: color.a == 1,
+        opaque: color.a == 1 || liquid,
         textDirection: Directionality.of(context),
       ),
       child: card,
     );
-    if (onTap != null) {
-      return shadowed;
-    }
-    return Semantics(container: true, label: semanticLabel, child: shadowed);
+    final result = onTap != null
+        ? shadowed
+        : Semantics(container: true, label: semanticLabel, child: shadowed);
+    return liquid ? AuraReveal(child: result) : result;
   }
 }
 
@@ -439,19 +445,29 @@ class DashboardBlock extends StatelessWidget {
     final content = Padding(padding: padding, child: child);
     final fill = color ?? DashboardColors.of(context).tone;
     final onTap = this.onTap;
+    final liquid = context.isLiquid && color == null;
     if (onTap == null) {
       return DecoratedBox(
-        decoration: ShapeDecoration(color: fill, shape: shape),
+        decoration: liquid
+            ? AuraMaterial.decorationOf(
+                context,
+                shape: shape,
+                tone: AuraTone.block,
+              )
+            : ShapeDecoration(color: fill, shape: shape),
         child: content,
       );
     }
-    return PressSurface(
-      fill: fill,
+    final press = PressSurface(
+      fill: liquid ? const Color(0x00000000) : fill,
       shape: shape,
       onPressed: onTap,
       childFills: true,
       child: Semantics(label: semanticLabel, child: content),
     );
+    return liquid
+        ? AuraMaterial(shape: shape, tone: AuraTone.block, child: press)
+        : press;
   }
 }
 

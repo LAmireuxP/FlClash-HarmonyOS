@@ -561,14 +561,14 @@ class VpnSections extends ConsumerWidget {
         generateSection(items: const [VPNItem()]),
         generateSection(
           title: 'VPN',
-          items: const [
-            VpnSystemProxyItem(),
-            BypassDomainItem(),
-            AllowBypassItem(),
-            _VpnAddressItem(ipv6: false),
-            Ipv6Item(),
-            _VpnAddressItem(ipv6: true),
-            DNSHijackingItem(),
+          items: [
+            if (!system.isOhos) const VpnSystemProxyItem(),
+            if (!system.isOhos) const BypassDomainItem(),
+            const AllowBypassItem(),
+            const _VpnAddressItem(ipv6: false),
+            const Ipv6Item(),
+            const _VpnAddressItem(ipv6: true),
+            const DNSHijackingItem(),
           ],
           footer: [
             if (authenticationEnable)
@@ -632,7 +632,7 @@ class NetworkListView extends StatelessWidget {
   Widget build(BuildContext context) {
     return SectionsView(
       children: [
-        if (system.isAndroid) const VpnSections(),
+        if (system.isMobile) const VpnSections(),
         if (system.isDesktop) const SystemProxySection(),
         const NetworkOptionsSection(),
         TunSection(

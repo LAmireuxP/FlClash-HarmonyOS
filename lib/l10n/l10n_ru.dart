@@ -5422,4 +5422,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => 'Не создан';
+
+  @override
+  String get interfaceStyle => 'Стиль интерфейса';
+
+  @override
+  String get interfaceStyleClassic => 'Классический';
+
+  @override
+  String get interfaceStyleLiquid => 'Жидкая аура';
 }

@@ -29,12 +29,14 @@ String rustTriple(OS os, Architecture architecture) {
   final arch = switch (architecture) {
     Architecture.arm64 => 'aarch64',
     Architecture.x64 => 'x86_64',
-    Architecture.arm when os == OS.android => 'armv7',
+    Architecture.arm when os == OS.android || os == OS.ohos => 'armv7',
     final other => throw BuildException('No Rust target for $os $other'),
   };
   return switch (os) {
     OS.android when arch == 'armv7' => 'armv7-linux-androideabi',
     OS.android => '$arch-linux-android',
+    OS.ohos when arch == 'armv7' => 'armv7-unknown-linux-ohos',
+    OS.ohos => '$arch-unknown-linux-ohos',
     OS.macOS => '$arch-apple-darwin',
     OS.linux => '$arch-unknown-linux-gnu',
     OS.windows => '$arch-pc-windows-msvc',

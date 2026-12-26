@@ -17,6 +17,7 @@ export 'future.dart';
 export 'headers.dart';
 export 'indexing.dart';
 export 'input_entries.dart';
+export 'interface_style.dart';
 export 'input_limits.dart';
 export 'iterable.dart';
 export 'keyboard.dart';

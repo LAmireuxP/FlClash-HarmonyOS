@@ -81,3 +81,25 @@ devtools_options.yaml
 .fvmrc
 /coverage/lcov.info
 
+
+# HarmonyOS / OpenHarmony
+*.hap
+*.app
+*.p12
+*.pfx
+*.cer
+*.p7b
+*.jks
+*.keystore
+ohos/build/
+ohos/.hvigor/
+ohos/.cxx/
+ohos/.preview/
+ohos/local.properties
+ohos/node_modules/
+ohos/oh_modules/
+ohos/**/build/
+ohos/**/.cxx/
+ohos/**/node_modules/
+ohos/**/oh_modules/
+ohos/**/libs/**/*.so

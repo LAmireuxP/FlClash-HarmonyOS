@@ -28,7 +28,7 @@ COMMENT_FILES = $(or $(FILES),$(shell git diff HEAD --name-only --diff-filter=d;
 	fmt fmt-check analyze test coverage lint hooks-test comment-density plugins-check setup-hooks-test \
 	rust-check changelog-verify check precommit \
 	core-build core-fmt core-check core-test core-sent-config core-gate core-schema \
-	package package-android package-windows package-macos package-linux package-dry manifest \
+	package package-android package-windows package-macos package-linux package-ohos package-dry manifest \
 	run release-plan clean clean-core
 
 help: ## List every target and variable
@@ -180,6 +180,9 @@ package-macos: ## Package the macOS dmg (on macOS, elsewhere with DRY=1)
 
 package-linux: ## Package Linux deb, rpm and AppImage (on Linux, elsewhere with DRY=1)
 	$(PACKAGE) linux $(PACKAGE_FLAGS)
+
+package-ohos: ## Package the HarmonyOS HAP (needs the OpenHarmony SDK)
+	bash tool/build_ohos.sh --env $(or $(APP_ENV),pre) $(if $(filter 1,$(VERBOSE)),-v,)
 
 package-dry: ## Print what package would build for this host
 	$(PACKAGE) --dry-run $(PACKAGE_FLAGS)

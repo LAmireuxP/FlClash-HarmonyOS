@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -10,6 +12,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
+import 'aura_speed_chart.dart';
 import 'card.dart';
 
 const _minSpeedScale = 8 * 1024.0;
@@ -95,6 +98,25 @@ class _SpeedChart extends LineChart {
   }
 }
 
+Widget _speedChart(
+  BuildContext context,
+  TrafficDirection direction,
+  FixedList<Traffic> traffics,
+) {
+  if (!context.isLiquid) {
+    return _SpeedChart(context, direction, traffics);
+  }
+  return AuraSpeedChart(
+    key: ValueKey(direction),
+    values: [for (final t in traffics.list) direction.of(t).toDouble()],
+    revision: traffics.revision,
+    capacity: traffics.maxLength,
+    minScale: _minSpeedScale,
+    color: direction.colorOf(context),
+    source: traffics,
+  );
+}
+
 /// The upload or the download on its own desktop card.
 class SpeedCard extends ConsumerWidget {
   const SpeedCard({super.key, required this.direction});
@@ -129,7 +151,7 @@ class SpeedCard extends ConsumerWidget {
             right: -_chartBleed,
             bottom: -_chartBleed,
             height: compact ? 62 : 88,
-            child: _SpeedChart(context, direction, traffics),
+            child: _speedChart(context, direction, traffics),
           ),
           Padding(
             padding: padding,
@@ -261,10 +283,16 @@ class _SpeedTile extends StatelessWidget {
             minHeight: constraints.maxWidth / _aspectRatio,
           ),
           clipBehavior: Clip.antiAlias,
-          decoration: ShapeDecoration(
-            color: DashboardColors.of(context).tone,
-            shape: AppShape.all(DashboardCorner.mobileBlock),
-          ),
+          decoration: context.isLiquid
+              ? AuraMaterial.decorationOf(
+                  context,
+                  shape: AppShape.all(DashboardCorner.mobileBlock),
+                  tone: AuraTone.block,
+                )
+              : ShapeDecoration(
+                  color: DashboardColors.of(context).tone,
+                  shape: AppShape.all(DashboardCorner.mobileBlock),
+                ),
           child: Stack(
             children: [
               Positioned(
@@ -272,7 +300,7 @@ class _SpeedTile extends StatelessWidget {
                 right: -_bleed,
                 top: chartTop,
                 bottom: -_bleed,
-                child: _SpeedChart(context, direction, traffics),
+                child: _speedChart(context, direction, traffics),
               ),
               Padding(
                 padding: _padding,

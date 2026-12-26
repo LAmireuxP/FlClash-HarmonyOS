@@ -281,7 +281,7 @@ final class TailnetSignInProvider
   }
 }
 
-String _$tailnetSignInHash() => r'49850f5e78569103300e6f93be8deabd5ced2d62';
+String _$tailnetSignInHash() => r'f267fa87d34c4b2decedd8601e5a65b798025bc9';
 
 abstract class _$TailnetSignIn extends $Notifier<bool> {
   bool build();

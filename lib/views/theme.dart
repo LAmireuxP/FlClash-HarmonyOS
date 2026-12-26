@@ -28,6 +28,8 @@ class ThemeView extends StatelessWidget {
         children: [
           const ThemeLivePreview(),
           const SizedBox(height: infoSectionSpacing),
+          const _InterfaceStyleItem(),
+          const SizedBox(height: infoSectionSpacing),
           const _ThemeModeItem(),
           const SizedBox(height: infoSectionSpacing),
           const _PureBlackItem(),
@@ -55,6 +57,59 @@ class ThemeView extends StatelessWidget {
   }
 }
 
+class _InterfaceStyleItem extends ConsumerWidget {
+  const _InterfaceStyleItem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final style = ref.watch(themeInterfaceStyleProvider);
+    final floatingBar = ref.watch(themeFloatingBarProvider);
+    final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final colorScheme = context.colorScheme;
+    Widget preview(InterfaceStyle style) => MiniScreenThumb(
+      screen: MiniScreen(
+        colorScheme: colorScheme,
+        floatingBar: floatingBar,
+        liquidGlass: liquidGlass,
+        liquid: style == InterfaceStyle.liquid,
+      ),
+    );
+    return PreviewChoiceGroup<InterfaceStyle>(
+      info: Info(
+        label: appLocalizations.interfaceStyle,
+        glyph: AppGlyphs.paintbrush,
+      ),
+      value: style,
+      choices: [
+        PreviewChoice(
+          value: InterfaceStyle.classic,
+          label: appLocalizations.interfaceStyleClassic,
+          pictogram: preview(InterfaceStyle.classic),
+        ),
+        PreviewChoice(
+          value: InterfaceStyle.liquid,
+          label: appLocalizations.interfaceStyleLiquid,
+          pictogram: preview(InterfaceStyle.liquid),
+        ),
+      ],
+      onChanged: (value) {
+        ref
+            .read(themeSettingProvider.notifier)
+            .update(
+              (state) => state.copyWith(
+                interfaceStyle: value,
+                liquidGlass: liquidGlassForInterfaceStyle(
+                  value,
+                  state.liquidGlass,
+                ),
+              ),
+            );
+      },
+    );
+  }
+}
+
 class _ThemeModeItem extends ConsumerWidget {
   const _ThemeModeItem();
 
@@ -66,15 +121,19 @@ class _ThemeModeItem extends ConsumerWidget {
     );
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     final light = MiniScreen(
       colorScheme: ref.watch(genColorSchemeProvider(Brightness.light)),
       floatingBar: floatingBar,
       liquidGlass: liquidGlass,
+      liquid: liquid,
     );
     final dark = MiniScreen(
       colorScheme: ref.watch(genColorSchemeProvider(Brightness.dark)),
       floatingBar: floatingBar,
       liquidGlass: liquidGlass,
+      liquid: liquid,
     );
     return PreviewChoiceGroup<ThemeMode>(
       info: Info(label: appLocalizations.themeMode, glyph: AppGlyphs.sun),
@@ -118,6 +177,8 @@ class _PureBlackItem extends ConsumerWidget {
     );
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     Widget preview(bool pureBlack) => MiniScreenThumb(
       screen: MiniScreen(
         colorScheme: ref.watch(
@@ -125,6 +186,7 @@ class _PureBlackItem extends ConsumerWidget {
         ),
         floatingBar: floatingBar,
         liquidGlass: liquidGlass,
+        liquid: liquid,
       ),
     );
     return PreviewChoiceGroup<bool>(
@@ -162,6 +224,8 @@ class _NavigationBarItem extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     final colorScheme = context.colorScheme;
     return PreviewChoiceGroup<bool>(
       info: Info(
@@ -178,6 +242,7 @@ class _NavigationBarItem extends ConsumerWidget {
               colorScheme: colorScheme,
               floatingBar: true,
               liquidGlass: liquidGlass,
+              liquid: liquid,
             ),
           ),
         ),
@@ -185,7 +250,11 @@ class _NavigationBarItem extends ConsumerWidget {
           value: false,
           label: appLocalizations.docked,
           pictogram: MiniScreenThumb(
-            screen: MiniScreen(colorScheme: colorScheme, floatingBar: false),
+            screen: MiniScreen(
+              colorScheme: colorScheme,
+              floatingBar: false,
+              liquid: liquid,
+            ),
           ),
         ),
       ],
@@ -209,12 +278,15 @@ class _TabAnimationItem extends ConsumerWidget {
     );
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     final colorScheme = context.colorScheme;
     Widget switching(TabAnimation tabAnimation) => MiniScreenThumb(
       screen: MiniScreen(
         colorScheme: colorScheme,
         floatingBar: floatingBar,
         liquidGlass: liquidGlass,
+        liquid: liquid,
         selected: 1,
         previous: 0,
         progress: 0.55,
@@ -254,6 +326,8 @@ class _LiquidGlassItem extends ConsumerWidget {
     final mode = ref.watch(
       themeSettingProvider.select((state) => state.liquidGlass),
     );
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     final colorScheme = context.colorScheme;
     // Floating either way, as a docked bar stays a fill, over the list page,
     // whose rows run on under the bar where glass shows them.
@@ -262,6 +336,7 @@ class _LiquidGlassItem extends ConsumerWidget {
         colorScheme: colorScheme,
         floatingBar: true,
         liquidGlass: liquidGlass,
+        liquid: liquid,
         selected: 1,
       ),
     );

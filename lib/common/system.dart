@@ -39,16 +39,23 @@ class System {
 
   bool get isAndroid => Platform.isAndroid;
 
+  bool get isOhos => Platform.operatingSystem == 'ohos';
+
   bool get isLinux => Platform.isLinux;
+
+  /// Android and HarmonyOS: the Core runs in the VPN service's process and the
+  /// platform service plugin owns the run.
+  bool get isMobile => isAndroid || isOhos;
 
   bool get isTV => _isTV;
 
-  /// The OS major version: the API level on Android, the macOS major
-  /// version, 10 on Windows 10 and 11 alike, and 0 elsewhere.
+  /// The OS major version: the API level on Android, the SDK API level on
+  /// HarmonyOS, the macOS major version, 10 on Windows 10 and 11 alike, and 0
+  /// elsewhere.
   Future<int> init(
     Future<({int sdkInt, bool isTelevision})> Function() androidDevice,
   ) async {
-    if (isAndroid) {
+    if (isMobile) {
       final info = await androidDevice();
       _isTV = info.isTelevision;
       return info.sdkInt;
@@ -157,7 +164,7 @@ class System {
   }
 
   Future<void> exit() async {
-    if (system.isAndroid) {
+    if (system.isMobile) {
       await SystemNavigator.pop();
     }
   }

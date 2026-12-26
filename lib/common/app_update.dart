@@ -65,12 +65,14 @@ final class UpdateReady extends UpdateDownload {
 }
 
 @visibleForTesting
-SelfUpdateAsset? Function() resolveSelfUpdateAsset = () => selfUpdateAssetFor(
-  Abi.current(),
-  replaceable: system.isWindows
-      ? isInstalledWindowsBuild
-      : macosAppUpdate?.canReplace ?? false,
-);
+SelfUpdateAsset? Function() resolveSelfUpdateAsset = () => system.isOhos
+    ? null
+    : selfUpdateAssetFor(
+        Abi.current(),
+        replaceable: system.isWindows
+            ? isInstalledWindowsBuild
+            : macosAppUpdate?.canReplace ?? false,
+      );
 
 final MacosAppUpdate? macosAppUpdate = switch (system.isMacOS
     ? appBundleOf(Platform.resolvedExecutable)
@@ -86,7 +88,12 @@ Future<String> get macosInstallFailurePath async {
 SelfUpdateAsset? get selfUpdateAsset => resolveSelfUpdateAsset();
 
 @visibleForTesting
-Future<bool> Function(Uri uri) launchReleasePage = launchUrl;
+Future<bool> Function(Uri uri) launchReleasePage = (uri) => launchUrl(
+  uri,
+  mode: system.isOhos
+      ? LaunchMode.externalApplication
+      : LaunchMode.platformDefault,
+);
 
 @visibleForTesting
 App? Function() resolveApkInstaller = () => app;

@@ -21,6 +21,10 @@ final themeLiquidGlassProvider = themeSettingProvider.select(
   (state) => state.liquidGlass != LiquidGlassMode.none,
 );
 
+final themeInterfaceStyleProvider = themeSettingProvider.select(
+  (state) => state.interfaceStyle,
+);
+
 IconButtonData themeResetAction(
   BuildContext context, {
   required VoidCallback onPressed,
@@ -560,6 +564,8 @@ class _CustomColorPreview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final floatingBar = ref.watch(themeFloatingBarProvider);
     final liquidGlass = ref.watch(themeLiquidGlassProvider);
+    final liquid =
+        ref.watch(themeInterfaceStyleProvider) == InterfaceStyle.liquid;
     final level = context.raisedSurfaceLevel;
     Widget screen(Brightness brightness) => ExcludeSemantics(
       child: SizedBox.fromSize(
@@ -575,6 +581,7 @@ class _CustomColorPreview extends ConsumerWidget {
                 ),
                 floatingBar: floatingBar,
                 liquidGlass: liquidGlass,
+                liquid: liquid,
               ),
             ),
           ),

@@ -5125,4 +5125,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => '未生成';
+
+  @override
+  String get interfaceStyle => '界面风格';
+
+  @override
+  String get interfaceStyleClassic => '原生经典';
+
+  @override
+  String get interfaceStyleLiquid => '液态光感';
 }

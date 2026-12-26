@@ -8,7 +8,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import 'theme_preview_liquid.dart';
 import 'theme_summary.dart';
+
+export 'theme_preview_split.dart';
 
 class PreviewChoice<T> {
   const PreviewChoice({
@@ -184,6 +187,11 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
         (state) => state.liquidGlass != LiquidGlassMode.none,
       ),
     );
+    final liquid =
+        ref.watch(
+          themeSettingProvider.select((state) => state.interfaceStyle),
+        ) ==
+        InterfaceStyle.liquid;
     return ThemeSummary(
       colorScheme: colorScheme,
       floating: floatingBar,
@@ -201,12 +209,13 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
             builder: (_, colorScheme, _) => AnimatedSwitcher(
               duration: _duration,
               child: AnimatedBuilder(
-                key: ValueKey((floatingBar, liquidGlass)),
+                key: ValueKey((floatingBar, liquidGlass, liquid)),
                 animation: _slideCurve,
                 builder: (_, _) => MiniScreen(
                   colorScheme: colorScheme,
                   floatingBar: floatingBar,
                   liquidGlass: liquidGlass,
+                  liquid: liquid,
                   selected: _selected,
                   previous: _previous,
                   progress: _previous == null ? 1 : _slideCurve.value,
@@ -234,6 +243,7 @@ class MiniScreen extends StatelessWidget {
     required this.colorScheme,
     required this.floatingBar,
     this.liquidGlass = false,
+    this.liquid = false,
     this.selected = 0,
     this.previous,
     this.progress = 1,
@@ -250,6 +260,8 @@ class MiniScreen extends StatelessWidget {
   /// does.
   final bool liquidGlass;
 
+  final bool liquid;
+
   final int selected;
   final int? previous;
   final double progress;
@@ -264,6 +276,7 @@ class MiniScreen extends StatelessWidget {
           colorScheme: colorScheme,
           floatingBar: floatingBar,
           liquidGlass: liquidGlass,
+          liquid: liquid,
           selected: selected,
           previous: previous,
           progress: progress,
@@ -309,39 +322,6 @@ class MiniScreen extends StatelessWidget {
   }
 }
 
-class MiniSplitScreen extends StatelessWidget {
-  const MiniSplitScreen({super.key, required this.light, required this.dark});
-
-  final Widget light;
-  final Widget dark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        light,
-        ClipPath(clipper: _DiagonalClipper(), child: dark),
-      ],
-    );
-  }
-}
-
-class _DiagonalClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    return Path()
-      ..moveTo(size.width * 0.7, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(size.width * 0.3, size.height)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_DiagonalClipper oldClipper) => false;
-}
-
 class _MiniGeometry {
   _MiniGeometry(this.size, {required bool floatingBar})
     : unit = size.width / 20 {
@@ -370,6 +350,7 @@ class _MiniScreenPainter extends CustomPainter {
     required this.colorScheme,
     required this.floatingBar,
     required this.liquidGlass,
+    required this.liquid,
     required this.selected,
     required this.previous,
     required this.progress,
@@ -379,6 +360,7 @@ class _MiniScreenPainter extends CustomPainter {
   final ColorScheme colorScheme;
   final bool floatingBar;
   final bool liquidGlass;
+  final bool liquid;
   final int selected;
   final int? previous;
   final double progress;
@@ -439,6 +421,9 @@ class _MiniScreenPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = SurfaceLevel.page.colorOf(colorScheme),
     );
+    if (liquid) {
+      paintMiniAura(canvas, size, colorScheme);
+    }
     canvas.save();
     canvas.clipRect(Offset.zero & size, doAntiAlias: false);
     final previous = this.previous;
@@ -557,6 +542,7 @@ class _MiniScreenPainter extends CustomPainter {
       colorScheme,
       geometry.unit,
       content,
+      liquid: liquid,
       blur: blur,
     ).paint(_pageOf(index));
     canvas.restore();
@@ -617,6 +603,7 @@ class _MiniScreenPainter extends CustomPainter {
     return oldDelegate.colorScheme != colorScheme ||
         oldDelegate.floatingBar != floatingBar ||
         oldDelegate.liquidGlass != liquidGlass ||
+        oldDelegate.liquid != liquid ||
         oldDelegate.selected != selected ||
         oldDelegate.previous != previous ||
         oldDelegate.progress != progress ||
@@ -632,9 +619,10 @@ class _PageSketch {
     this.colorScheme,
     this.unit,
     this.content, {
+    this.liquid = false,
     this.blur,
   }) : width = content.width / unit,
-       card = SurfaceLevel.card.colorOf(colorScheme),
+       card = miniCardColor(colorScheme, liquid: liquid),
        inset = SurfaceLevel.inset.colorOf(colorScheme),
        text = colorScheme.onSurface.withValues(alpha: 0.72),
        line = colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
@@ -646,6 +634,7 @@ class _PageSketch {
   final ColorScheme colorScheme;
   final double unit;
   final Rect content;
+  final bool liquid;
   final MaskFilter? blur;
   final double width;
   final Color card;
@@ -674,11 +663,18 @@ class _PageSketch {
     h * unit,
   );
 
-  ShapeBorder _shape(double extent) =>
+  RoundedSuperellipseBorder _shape(double extent) =>
       AppShape.all(AppCorner.fit(unit * extent));
 
   void _block(Rect rect, Color color, {double extent = 5}) {
-    _MiniScreenPainter._fill(canvas, rect, color, _shape(extent), blur: blur);
+    final shape = _shape(extent);
+    _MiniScreenPainter._fill(
+      canvas,
+      rect,
+      color,
+      liquid ? shape.copyWith(side: miniRimSide(colorScheme)) : shape,
+      blur: blur,
+    );
   }
 
   void _pill(double x, double y, double w, double h, Color color) {

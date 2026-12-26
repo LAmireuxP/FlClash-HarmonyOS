@@ -5173,4 +5173,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => '未生成';
+
+  @override
+  String get interfaceStyle => 'インターフェース';
+
+  @override
+  String get interfaceStyleClassic => 'クラシック';
+
+  @override
+  String get interfaceStyleLiquid => 'リキッドオーラ';
 }

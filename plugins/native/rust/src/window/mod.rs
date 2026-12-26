@@ -7,24 +7,24 @@ use flutter_rust_bridge::for_generated::SseCodec;
 use std::sync::Mutex;
 
 mod link;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), test))]
 mod screens;
 #[cfg(any(windows, test))]
 mod top_edge;
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
 mod unsupported;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 pub use linux::*;
 #[cfg(target_os = "macos")]
 pub use macos::*;
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
 pub use unsupported::*;
 #[cfg(windows)]
 pub use windows::*;
@@ -35,12 +35,12 @@ static SINK: Mutex<Option<StreamSink<WindowSignal, SseCodec>>> = Mutex::new(None
 
 pub fn listen(sink: StreamSink<WindowSignal, SseCodec>) {
     *SINK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(sink);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))]
     observe();
 }
 
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "macos", windows)),
+    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
     allow(dead_code)
 )]
 fn emit(signal: WindowSignal) {
@@ -54,7 +54,7 @@ fn emit(signal: WindowSignal) {
 }
 
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "macos", windows)),
+    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
     allow(dead_code)
 )]
 const GEOMETRY_SETTLE_MILLISECONDS: u32 = 150;

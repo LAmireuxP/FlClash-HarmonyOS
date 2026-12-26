@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -47,9 +48,20 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
         debouncer.call(FunctionTag.saveSharedFile, () async {
           await preferences.saveShareState(ref.read(sharedStateProvider));
         }, duration: const Duration(seconds: 1));
-        service?.syncState(next);
+        _syncServiceState(next);
       }
     });
+    if (system.isOhos) {
+      ref.listenManual(
+        patchClashConfigProvider.select((state) => state.secret),
+        (prev, next) {
+          if (prev != next) {
+            _syncServiceState(ref.read(sharedStateProvider));
+          }
+        },
+        fireImmediately: true,
+      );
+    }
     ref.listenManual(
       appSettingProvider.select((state) => state.trafficStatistics),
       (_, next) => _setUsageRecording(next),
@@ -58,6 +70,17 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     ref.read(setupActionProvider.notifier).observeService();
     service?.addListener(this);
     app?.onPackagesChanged = _reloadPackages;
+  }
+
+  void _syncServiceState(SharedState state) {
+    unawaited(
+      service?.syncState(
+            state,
+            secret: ref.read(patchClashConfigProvider).secret,
+            hostCredential: ref.read(hostCredentialProvider),
+          ) ??
+          Future.value(),
+    );
   }
 
   /// What a close kept is stored once the service has answered it.

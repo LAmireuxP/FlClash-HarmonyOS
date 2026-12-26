@@ -3,6 +3,8 @@ import 'dart:ui' show clampDouble, lerpDouble;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/liquid_motion.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -88,6 +90,94 @@ class _StartPressState extends ConsumerState<_StartPress> {
   }
 }
 
+class _LiquidStartShell extends StatelessWidget {
+  const _LiquidStartShell({
+    required this.size,
+    required this.running,
+    required this.child,
+  });
+
+  final double size;
+  final bool running;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.isLiquid) {
+      return child;
+    }
+    final colorScheme = context.colorScheme;
+    final glass = LiquidGlassScope.of(context);
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          if (glass)
+            LiquidGlass(
+              style: LiquidGlassStyle.regular(
+                colorScheme,
+              ).copyWith(tint: colorScheme.primary.withValues(alpha: 0.16)),
+              borderRadius: AppRadius.full,
+              child: SizedBox.square(dimension: size * 1.06),
+            ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: AuraBreath(
+                  active: running,
+                  staticValue: 0.5,
+                  builder: (context, t) => CustomPaint(
+                    painter: _BreathGlowPainter(
+                      color: colorScheme.primary,
+                      alpha: running ? 0.35 + 0.27 * t : 0,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _BreathGlowPainter extends CustomPainter {
+  const _BreathGlowPainter({required this.color, required this.alpha});
+
+  final Color color;
+  final double alpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (alpha <= 0 || size.isEmpty) {
+      return;
+    }
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * 0.72;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: alpha * 0.6),
+            color.withValues(alpha: alpha * 0.22),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.55, 1],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BreathGlowPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.alpha != alpha;
+}
+
 /// A circle with a play glyph while stopped that grows the cookie-9 of a
 /// running tunnel, the way the M3 Expressive loader morphs between shapes.
 class OutboundStartToggle extends StatefulWidget {
@@ -113,12 +203,6 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
     duration: outboundMorphDuration,
     value: widget.running ? 1 : 0,
   );
-  late final CurvedAnimation _progress = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeOutBack,
-    reverseCurve: Curves.easeInCubic,
-  );
-
   @override
   void didUpdateWidget(OutboundStartToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -129,7 +213,6 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
 
   @override
   void dispose() {
-    _progress.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -140,6 +223,7 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
     final size = widget.size;
     final fill = colorScheme.primary;
     final ink = colorScheme.onPrimary;
+    final spring = context.isLiquid ? LiquidMotion.bouncy : Curves.easeOutBack;
     final glyph = SizedBox.square(
       dimension: size,
       child: Center(
@@ -152,8 +236,10 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
               )
             : TweenAnimationBuilder<double>(
                 tween: Tween(end: widget.running ? 1 : 0),
-                duration: outboundMorphDuration,
-                curve: Curves.easeOutBack,
+                duration: context.isLiquid
+                    ? context.motionDuration(outboundMorphDuration)
+                    : outboundMorphDuration,
+                curve: spring,
                 builder: (_, progress, _) => GlyphIcon(
                   AppGlyphs.playPause(progress),
                   size: size * 0.34,
@@ -167,16 +253,25 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
       running: widget.running,
       suspended: widget.suspended,
       builder: (overlay, ring) => AnimatedBuilder(
-        animation: _progress,
-        builder: (_, child) => CustomPaint(
-          painter: _MorphPainter(
-            progress: _progress.value,
-            color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
-            shadow: colorScheme.primary.withValues(alpha: 0.3),
-            ring: ring,
-          ),
-          child: child,
-        ),
+        animation: _controller,
+        builder: (context, child) {
+          final t = _controller.value;
+          final progress = (widget.running ? spring : Curves.easeInCubic)
+              .transform(t);
+          return _LiquidStartShell(
+            size: size,
+            running: widget.running,
+            child: CustomPaint(
+              painter: _MorphPainter(
+                progress: progress,
+                color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
+                shadow: colorScheme.primary.withValues(alpha: 0.3),
+                ring: ring,
+              ),
+              child: child,
+            ),
+          );
+        },
         child: glyph,
       ),
     );
@@ -327,26 +422,33 @@ class _BloomStartToggleState extends State<BloomStartToggle>
         builder: (_, _) {
           final time = _controller.value;
           final disc = _layerAt(time, _discDelay);
-          return CustomPaint(
-            painter: _BloomPainter(
-              cookie: _layerAt(time),
-              disc: disc,
-              color: Color.alphaBlend(ink.withValues(alpha: overlay), primary),
-              discColor: card,
-              ring: ring,
-            ),
-            child: SizedBox.square(
-              dimension: size,
-              child: Center(
-                child: GlyphIcon(
-                  glyph,
-                  size: size * _glyphShare,
-                  color: Color.lerp(
-                    ink,
-                    primary,
-                    clampDouble(disc / _glyphOnDisc, 0, 1),
+          return _LiquidStartShell(
+            size: size,
+            running: widget.running,
+            child: CustomPaint(
+              painter: _BloomPainter(
+                cookie: _layerAt(time),
+                disc: disc,
+                color: Color.alphaBlend(
+                  ink.withValues(alpha: overlay),
+                  primary,
+                ),
+                discColor: card,
+                ring: ring,
+              ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(
+                  child: GlyphIcon(
+                    glyph,
+                    size: size * _glyphShare,
+                    color: Color.lerp(
+                      ink,
+                      primary,
+                      clampDouble(disc / _glyphOnDisc, 0, 1),
+                    ),
+                    fill: 1,
                   ),
-                  fill: 1,
                 ),
               ),
             ),

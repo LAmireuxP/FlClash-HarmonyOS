@@ -115,6 +115,7 @@ dart run tool/package.dart android   # 或 windows、macos、linux
 | Windows | 编译内核用的 GCC（MinGW-w64），以及打包安装程序用的 [Inno Setup](https://jrsoftware.org/isinfo.php) 6。 |
 | macOS | Xcode 与 Node.js。脚本会通过 npm 安装 `appdmg`。 |
 | Linux | Debian 或 Ubuntu。脚本会用 apt 安装构建所需的软件包，并下载 `appimagetool`。 |
+| HarmonyOS NEXT | 带 NDK 的 OpenHarmony SDK 和 Flutter OpenHarmony SDK。运行 `bash tool/build_ohos.sh --env pre`，详见 [`ohos/README.md`](ohos/README.md)。 |
 
 其余选项可以运行 `dart run tool/package.dart --help` 查看，例如用 `--targets` 只构建部分安装包格式，用 `--dry-run` 列出这次会生成的文件。
 

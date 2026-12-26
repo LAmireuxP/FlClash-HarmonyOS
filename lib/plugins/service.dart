@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/api/channels/ffi_channel.dart';
+import 'package:fl_clash/core/api/channels/ohos_channel.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' show join;
 
 /// Actual options and start time published together by the native service.
 typedef ServiceRun = ({VpnOptions options, DateTime startedAt});
@@ -73,7 +76,7 @@ class Service {
 
   @visibleForTesting
   static SessionFrameChannel Function({void Function(int session)? onSession})
-  framesFactory = FfiFrameChannel.new;
+  framesFactory = system.isOhos ? OhosFrameChannel.new : FfiFrameChannel.new;
 
   /// The frames of the Core's JSON-RPC session.
   late final SessionFrameChannel frames = framesFactory(
@@ -251,12 +254,65 @@ class Service {
     );
   }
 
-  Future<String> syncState(SharedState state) async {
+  Future<String> syncState(
+    SharedState state, {
+    String secret = '',
+    String hostCredential = '',
+  }) async {
+    if (system.isOhos) {
+      await _writeOhosServiceState(state, secret, hostCredential);
+    }
     return await methodChannel.invokeMethod<String>(
           'syncState',
           json.encode(state),
         ) ??
         '';
+  }
+
+  Future<void> _writeOhosServiceState(
+    SharedState state,
+    String secret,
+    String hostCredential,
+  ) async {
+    try {
+      final path = join(await appPath.homeDirPath, 'ohos_service_state.json');
+      var storedSecret = secret;
+      var storedCredential = hostCredential;
+      final file = File(path);
+      if ((storedSecret.isEmpty || storedCredential.isEmpty) &&
+          await file.exists()) {
+        try {
+          final previous = json.decode(await file.readAsString());
+          if (previous is Map) {
+            if (storedSecret.isEmpty && previous['secret'] is String) {
+              storedSecret = previous['secret'] as String;
+            }
+            if (storedCredential.isEmpty &&
+                previous['hostCredential'] is String) {
+              storedCredential = previous['hostCredential'] as String;
+            }
+          }
+        } catch (error) {
+          commonPrint.log(
+            'Unable to read the previous HarmonyOS service state: '
+            '${compactError(error)}',
+            logLevel: LogLevel.warning,
+          );
+        }
+      }
+      await file.safeWriteAsString(
+        json.encode({
+          'shared': state.toJson(),
+          'secret': storedSecret,
+          'hostCredential': storedCredential,
+        }),
+      );
+    } catch (error) {
+      commonPrint.log(
+        'Unable to save the HarmonyOS service state: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
   }
 
   Future<void> _recordingSwitch = Future.value();
@@ -297,4 +353,4 @@ class Service {
   }
 }
 
-Service? get service => system.isAndroid ? Service() : null;
+Service? get service => system.isMobile ? Service() : null;

@@ -1,0 +1,910 @@
+import { vpnExtension } from '@kit.NetworkKit';
+import { closeSession, openSession, send as coreSend, start as coreStart } from 'core';
+import { CoreOperations } from '../core/CoreOperations';
+import { WatchHandle } from '../core/CoreClient';
+import { RunId, RunObservation, SharedState, VpnOptions } from '../models/State';
+import { buildVpnConfig, tunMtuOf } from './TunConfig';
+import { NetworkObserver } from './NetworkObserver';
+import { errorMessage, logError, logWarn } from '../utils/Log';
+import {
+  closeDescriptor,
+  fileExists,
+  listFiles,
+  makeDirectory,
+  readTextFile,
+  removeDirectory,
+  removeFile,
+  renameFile,
+  writeTextFile,
+} from '../utils/Files';
+
+export class ServiceFailure {
+  code: string;
+  message: string | null;
+
+  constructor(code: string, message: string | null = null) {
+    this.code = code;
+    this.message = message;
+  }
+
+  static start(): ServiceFailure {
+    return new ServiceFailure('service', null);
+  }
+
+  static vpnPermission(): ServiceFailure {
+    return new ServiceFailure('vpn_permission', null);
+  }
+
+  static tun(message: string): ServiceFailure {
+    return new ServiceFailure('tun', message);
+  }
+}
+
+export class RequestToken {
+  running: boolean;
+  id: number;
+
+  constructor(running: boolean, id: number) {
+    this.running = running;
+    this.id = id;
+  }
+}
+
+export class Command {
+  revision: number;
+  control: number | null;
+  request: RequestToken;
+  delivery: string;
+  attached: boolean;
+
+  constructor(
+    revision: number,
+    control: number | null,
+    request: RequestToken,
+    delivery: string = 'preparing',
+    attached: boolean = true,
+  ) {
+    this.revision = revision;
+    this.control = control;
+    this.request = request;
+    this.delivery = delivery;
+    this.attached = attached;
+  }
+}
+
+export class RuntimeState {
+  run: RunId;
+  options: VpnOptions;
+  startedAt: number;
+  satisfiedBy: RequestToken | null;
+
+  constructor(run: RunId, options: VpnOptions, startedAt: number, satisfiedBy: RequestToken | null) {
+    this.run = run;
+    this.options = options;
+    this.startedAt = startedAt;
+    this.satisfiedBy = satisfiedBy;
+  }
+
+  observation(): RunObservation {
+    return new RunObservation(this.options, this.startedAt);
+  }
+}
+
+class ObservationSnapshot {
+  seq: number;
+  intent: number;
+  wanted: boolean;
+  paused: boolean;
+  settled: boolean;
+  run: RunId | null;
+  actual: RunObservation | null;
+  owner: number | null;
+  failure: string | null;
+  failedOperation: number | null;
+  failedControl: number | null;
+  failureMessage: string | null;
+
+  constructor(
+    seq: number,
+    intent: number,
+    wanted: boolean,
+    paused: boolean,
+    settled: boolean,
+    run: RunId | null,
+    actual: RunObservation | null,
+    owner: number | null,
+    failure: string | null,
+    failedOperation: number | null,
+    failedControl: number | null,
+    failureMessage: string | null,
+  ) {
+    this.seq = seq;
+    this.intent = intent;
+    this.wanted = wanted;
+    this.paused = paused;
+    this.settled = settled;
+    this.run = run;
+    this.actual = actual;
+    this.owner = owner;
+    this.failure = failure;
+    this.failedOperation = failedOperation;
+    this.failedControl = failedControl;
+    this.failureMessage = failureMessage;
+  }
+}
+
+export interface ServiceEvents {
+  onObservation: (snapshot: string) => void;
+  onStopped: (revision: number, control: number) => void;
+  onUsageKept: () => void;
+}
+
+export class ServiceMachine {
+  private vpnConnection: vpnExtension.VpnConnection;
+  private bundleName: string;
+  private filesDir: string;
+  private core: CoreOperations;
+  private networkObserver: NetworkObserver | null = null;
+  private events: ServiceEvents | null = null;
+
+  private request: RequestToken = new RequestToken(false, 0);
+  private command: Command | null = null;
+  private runtime: RuntimeState | null = null;
+  private transition: string | null = null;
+  private failure: ServiceFailure | null = null;
+  private intent: number = 0;
+  private nextRequestId: number = 0;
+  private sequence: number = 0;
+  private outstanding: number = 0;
+  private chain: Promise<void> = Promise.resolve();
+  private runGeneration: number = Math.floor(Math.random() * 0x7fffffff);
+  private serial: number = 0;
+
+  private sharedState: SharedState = new SharedState();
+
+  private coreStarted: boolean = false;
+  private dartSession: number = 0;
+  private frameClosedListener: (() => void) | null = null;
+  private tunnelOpen: boolean = false;
+  private listenersOpen: boolean = false;
+  private vpnId: string | undefined = undefined;
+  private faultWatch: WatchHandle | null = null;
+  private faultRun: RunId | null = null;
+
+  private usageEnabled: boolean = false;
+  private usageDir: string;
+
+  constructor(vpnConnection: vpnExtension.VpnConnection, bundleName: string, filesDir: string) {
+    this.vpnConnection = vpnConnection;
+    this.bundleName = bundleName;
+    this.filesDir = filesDir;
+    this.core = new CoreOperations();
+    this.usageDir = `${filesDir}/usage_spool`;
+    this.restoreSharedState();
+  }
+
+  setEvents(events: ServiceEvents): void {
+    this.events = events;
+  }
+
+  setFrameClosedListener(listener: () => void): void {
+    this.frameClosedListener = listener;
+  }
+
+  private restoreSharedState(): void {
+    const candidates: string[] = ['ohos_service_state.json', 'ohos_service_synced.json'];
+    for (let i = 0; i < candidates.length; i++) {
+      const path = `${this.filesDir}/${candidates[i]}`;
+      try {
+        if (!fileExists(path)) {
+          continue;
+        }
+        const parsed = JSON.parse(readTextFile(path)) as Record<string, Object>;
+        this.sharedState = this.sharedStateFrom(parsed);
+        return;
+      } catch (error) {
+        logWarn(`unable to read ${candidates[i]}: ${errorMessage(error as Error)}`);
+      }
+    }
+  }
+
+  private sharedStateFrom(raw: Record<string, Object>): SharedState {
+    if (raw['shared'] instanceof Object) {
+      return SharedState.fromJson(raw['shared']);
+    }
+    return SharedState.fromJson(raw);
+  }
+
+  private persistSharedState(): void {
+    try {
+      const syncedPath = `${this.filesDir}/ohos_service_synced.json`;
+      writeTextFile(syncedPath, JSON.stringify(this.sharedState));
+    } catch (error) {
+      logWarn(`unable to save the service state: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  async initialize(): Promise<string> {
+    if (!this.coreStarted) {
+      const answer = coreStart();
+      if (answer !== 0) {
+        return 'the Concord core did not start';
+      }
+      this.coreStarted = true;
+    }
+    this.startNetworkObserver();
+    return '';
+  }
+
+  private startNetworkObserver(): void {
+    if (this.networkObserver === null) {
+      this.networkObserver = new NetworkObserver(this.core);
+    }
+    this.networkObserver.start();
+  }
+
+  refresh(): void {
+    this.publish();
+  }
+
+  private publish(): void {
+    const current = this.request;
+    const live = this.liveRuntime();
+    let state: string;
+    if (this.transition !== null) {
+      state = this.transition;
+    } else if (live !== null && live.satisfiedBy === current) {
+      state = 'STARTED';
+    } else if (current.running) {
+      state = 'STARTING';
+    } else if (this.runtime === null) {
+      state = 'STOPPED';
+    } else {
+      state = 'STOPPING';
+    }
+    const active = this.currentCommand();
+    const paused = !current.running && active !== null;
+    const owner = active !== null && active.delivery !== 'offered' && active.attached
+      ? (active.control !== null ? active.control : active.revision)
+      : null;
+    const idle = state === 'STOPPED' && this.runtime === null && this.transition === null && this.outstanding === 0;
+    const started = state === 'STARTED' && live !== null && live.satisfiedBy === current;
+    const settled = started || idle;
+    const problem = this.failure !== null && this.command !== null ? this.failure : null;
+    const snapshot = new ObservationSnapshot(
+      ++this.sequence,
+      this.intent,
+      current.running || paused,
+      paused,
+      settled,
+      live !== null ? live.run : null,
+      live !== null ? live.observation() : null,
+      owner,
+      problem !== null ? problem.code : null,
+      problem !== null && this.command !== null ? this.command.revision : null,
+      problem !== null && this.command !== null ? this.command.control : null,
+      problem !== null ? problem.message : null,
+    );
+    if (this.events !== null) {
+      this.events.onObservation(JSON.stringify(snapshot));
+    }
+  }
+
+  private currentCommand(): Command | null {
+    const command = this.command;
+    if (command === null) {
+      return null;
+    }
+    return this.isCurrent(command.request) ? command : null;
+  }
+
+  private isCurrent(request: RequestToken): boolean {
+    return this.request === request;
+  }
+
+  private liveRuntime(): RuntimeState | null {
+    const runtime = this.runtime;
+    if (runtime === null || runtime.satisfiedBy === null) {
+      return null;
+    }
+    return runtime;
+  }
+
+  private replace(running: boolean): RequestToken {
+    if (!running && this.runtime !== null) {
+      this.runtime.satisfiedBy = null;
+    }
+    this.failure = null;
+    this.intent = this.intent + 1;
+    this.request = new RequestToken(running, ++this.nextRequestId);
+    return this.request;
+  }
+
+  private enqueue(work: () => Promise<void>): Promise<void> {
+    const next = this.chain.then(work, work);
+    this.chain = next.then((): void => {}, (): void => {});
+    return next;
+  }
+
+  private async stopResources(): Promise<void> {
+    this.transition = 'STOPPING';
+    this.publish();
+    try {
+      if (this.tunnelOpen) {
+        this.tunnelOpen = false;
+        try {
+          await this.core.stopTun();
+        } catch (error) {
+          logWarn(`tun.stop failed: ${errorMessage(error as Error)}`);
+        }
+      }
+      if (this.vpnId !== undefined) {
+        this.vpnId = undefined;
+        try {
+          await this.vpnConnection.destroy();
+        } catch (error) {
+          logWarn(`vpn destroy failed: ${errorMessage(error as Error)}`);
+        }
+      }
+      if (this.listenersOpen) {
+        this.listenersOpen = false;
+        try {
+          await this.core.stopListener();
+        } catch (error) {
+          logWarn(`engine.stop failed: ${errorMessage(error as Error)}`);
+        }
+      }
+      this.stopFaultWatch();
+      this.runtime = null;
+    } finally {
+      this.transition = null;
+    }
+  }
+
+  private async startResources(
+    request: RequestToken,
+    options: VpnOptions,
+    startedAt: number,
+  ): Promise<boolean> {
+    this.transition = 'STARTING';
+    this.publish();
+    try {
+      if (!this.isCurrent(request)) {
+        return false;
+      }
+      if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnId !== undefined) {
+        await this.stopResourcesInternal();
+      }
+      if (!this.isCurrent(request)) {
+        return false;
+      }
+      if (options.enable) {
+        const vpnId = await this.vpnConnection.generateVpnId();
+        const built = buildVpnConfig(options, this.bundleName, vpnId);
+        const fd = await this.vpnConnection.create(built.config);
+        if (!this.isCurrent(request)) {
+          this.discardFd(fd);
+          await this.vpnConnection.destroy();
+          return false;
+        }
+        try {
+          await this.core.startTun(
+            fd,
+            options,
+            tunMtuOf(options),
+            built.addresses.address,
+            built.addresses.dns,
+            (socketFd: number): Promise<boolean> => this.protect(socketFd),
+          );
+        } catch (error) {
+          await this.vpnConnection.destroy();
+          throw error as Error;
+        }
+        this.tunnelOpen = true;
+        this.vpnId = vpnId;
+      }
+      if (!this.isCurrent(request)) {
+        await this.stopResourcesInternal();
+        return false;
+      }
+      await this.core.startListener();
+      this.listenersOpen = true;
+      if (!this.isCurrent(request)) {
+        await this.stopResourcesInternal();
+        return false;
+      }
+      const runtime = new RuntimeState(
+        new RunId(this.runGeneration, ++this.serial),
+        options,
+        startedAt,
+        request,
+      );
+      this.runtime = runtime;
+      this.watchFaults(runtime.run);
+      return true;
+    } catch (error) {
+      logError('unable to start the background service', error);
+      await this.stopResourcesInternal();
+      return false;
+    } finally {
+      this.transition = null;
+    }
+  }
+
+  private async stopResourcesInternal(): Promise<void> {
+    if (this.tunnelOpen) {
+      this.tunnelOpen = false;
+      try {
+        await this.core.stopTun();
+      } catch (error) {
+        logWarn(`tun.stop failed: ${errorMessage(error as Error)}`);
+      }
+    }
+    if (this.vpnId !== undefined) {
+      this.vpnId = undefined;
+      try {
+        await this.vpnConnection.destroy();
+      } catch (error) {
+        logWarn(`vpn destroy failed: ${errorMessage(error as Error)}`);
+      }
+    }
+    if (this.listenersOpen) {
+      this.listenersOpen = false;
+      try {
+        await this.core.stopListener();
+      } catch (error) {
+        logWarn(`engine.stop failed: ${errorMessage(error as Error)}`);
+      }
+    }
+    this.stopFaultWatch();
+    this.runtime = null;
+  }
+
+  private discardFd(fd: number): void {
+    try {
+      closeDescriptor(fd);
+    } catch (_error) {
+    }
+  }
+
+  private protect(fd: number): Promise<boolean> {
+    return this.vpnConnection.protect(fd).then((): boolean => true).catch((): boolean => false);
+  }
+
+  private watchFaults(run: RunId): void {
+    this.stopFaultWatch();
+    this.faultRun = run;
+    this.faultWatch = this.core.watchTunFault((): void => {
+      setTimeout((): void => {
+        const live = this.liveRuntime();
+        if (live !== null && live.run === this.faultRun) {
+          this.watchFaults(live.run);
+        }
+      }, 1000);
+    }, (message: string): void => {
+      this.handleTunFault(run, message);
+    });
+  }
+
+  private stopFaultWatch(): void {
+    if (this.faultWatch !== null) {
+      this.faultWatch.close();
+      this.faultWatch = null;
+    }
+    this.faultRun = null;
+  }
+
+  private handleTunFault(run: RunId, message: string): void {
+    const runtime = this.runtime;
+    if (runtime === null || !runtime.run.equals(run)) {
+      return;
+    }
+    const request = runtime.satisfiedBy;
+    runtime.satisfiedBy = null;
+    const live = this.liveRuntime();
+    if (live === null) {
+      this.runtime = null;
+    }
+    if (request !== null && this.isCurrent(request)) {
+      this.replace(false);
+    }
+    this.enqueue((): Promise<void> => this.stopResourcesInternal());
+    this.failure = ServiceFailure.tun(message);
+    this.publish();
+    if (this.command !== null) {
+      if (this.events !== null) {
+        this.events.onStopped(this.command.revision, this.command.control !== null ? this.command.control : this.command.revision);
+      }
+    }
+  }
+
+  private async abandon(request: RequestToken, failure: ServiceFailure | null = null): Promise<void> {
+    if (!this.isCurrent(request)) {
+      return;
+    }
+    const stopped = this.settleStopped(request);
+    await this.reconcileStopped();
+    if (stopped === null) {
+      return;
+    }
+    if (failure !== null) {
+      this.failure = failure;
+      this.publish();
+    }
+    const command = this.command;
+    if (command !== null && this.events !== null) {
+      this.events.onStopped(
+        command.revision,
+        command.control !== null ? command.control : command.revision,
+      );
+    }
+  }
+
+  private settleStopped(request: RequestToken): RequestToken | null {
+    if (request !== null && this.isCurrent(request)) {
+      return this.replace(false);
+    }
+    return null;
+  }
+
+  private async reconcileStopped(): Promise<void> {
+    if (this.runtime !== null && this.runtime.satisfiedBy !== null) {
+      return;
+    }
+    if (this.runtime !== null || this.tunnelOpen || this.listenersOpen || this.vpnId !== undefined) {
+      await this.enqueue((): Promise<void> => this.stopResourcesInternal());
+    }
+    this.publish();
+  }
+
+  applySharedState(json: string): string {
+    let state: SharedState;
+    try {
+      const parsed = JSON.parse(json) as Record<string, Object>;
+      state = SharedState.fromJson(parsed);
+    } catch (error) {
+      return 'Invalid shared state';
+    }
+    this.sharedState = state;
+    this.persistSharedState();
+    this.publish();
+    return '';
+  }
+
+  restore(revision: number, autoRun: boolean): number | null {
+    const live = this.liveRuntime();
+    const current = this.request;
+    if (current.running && (live === null || live.satisfiedBy !== current)) {
+      return null;
+    }
+    if (!current.running && (!autoRun || this.currentCommand() !== null)) {
+      return null;
+    }
+    const time = live !== null ? live.startedAt : 0;
+    this.replace(true);
+    this.command = new Command(revision, revision, this.request, 'preparing', true);
+    this.publish();
+    return time;
+  }
+
+  claim(revision: number): number {
+    this.replace(true);
+    this.command = new Command(revision, revision, this.request, 'preparing', true);
+    this.publish();
+    return 0;
+  }
+
+  take(revision: number): number | null {
+    const offered = this.currentCommand();
+    if (offered === null || offered.delivery !== 'offered') {
+      return null;
+    }
+    this.command = new Command(revision, offered.control, offered.request, 'preparing', true);
+    this.publish();
+    return 0;
+  }
+
+  async finishStart(revision: number): Promise<void> {
+    const cmd = this.currentCommand();
+    if (
+      cmd === null ||
+      cmd.revision !== revision ||
+      cmd.delivery !== 'preparing' ||
+      !cmd.request.running
+    ) {
+      return;
+    }
+    const request = cmd.request;
+    const options = this.sharedState.vpnOptions;
+    cmd.delivery = 'submitted';
+    this.outstanding = this.outstanding + 1;
+    this.publish();
+    try {
+      const live = this.liveRuntime();
+      if (live !== null && this.isCurrent(request) && (options === null || live.options.enable === options.enable)) {
+        live.satisfiedBy = request;
+        this.publish();
+        return;
+      }
+      if (options === null) {
+        await this.abandon(request, null);
+        return;
+      }
+      const startedAt = Date.now();
+      await this.enqueue((): Promise<void> => {
+        return this.startResources(request, options, startedAt).then((): void => {});
+      });
+      const committed = this.runtime !== null && this.runtime.satisfiedBy === request && this.isCurrent(request);
+      if (!committed) {
+        await this.abandon(request, ServiceFailure.start());
+      }
+    } finally {
+      this.outstanding = this.outstanding - 1;
+      this.publish();
+    }
+  }
+
+  async cancelCommand(revision: number): Promise<void> {
+    const cmd = this.currentCommand();
+    if (cmd === null || cmd.revision !== revision || cmd.delivery !== 'preparing' || !cmd.request.running) {
+      return;
+    }
+    const request = cmd.request;
+    cmd.delivery = 'submitted';
+    this.outstanding = this.outstanding + 1;
+    try {
+      const live = this.liveRuntime();
+      if (live !== null && this.isCurrent(request)) {
+        live.satisfiedBy = request;
+        this.publish();
+        return;
+      }
+      await this.abandon(request, null);
+    } finally {
+      this.outstanding = this.outstanding - 1;
+      this.publish();
+    }
+  }
+
+  async stopCommand(expected: number | null): Promise<boolean> {
+    const prior = this.currentCommand();
+    if (expected !== null) {
+      if (prior === null || prior.control !== expected || prior.delivery === 'offered') {
+        return false;
+      }
+    }
+    this.replace(false);
+    this.outstanding = this.outstanding + 1;
+    this.publish();
+    try {
+      await this.enqueue((): Promise<void> => this.stopResourcesWithTransition());
+    } finally {
+      this.outstanding = this.outstanding - 1;
+      this.publish();
+    }
+    return true;
+  }
+
+  private async stopResourcesWithTransition(): Promise<void> {
+    await this.stopResources();
+    this.publish();
+  }
+
+  pause(revision: number, expected: number | null): boolean {
+    const previous = this.currentCommand();
+    if (previous === null || previous.control !== expected || previous.delivery === 'offered') {
+      return false;
+    }
+    this.replace(false);
+    this.command = new Command(revision, revision, this.request, 'preparing', true);
+    this.publish();
+    this.enqueue((): Promise<void> => this.stopResourcesWithTransition());
+    return true;
+  }
+
+  resume(revision: number, expected: number | null): boolean {
+    const previous = this.currentCommand();
+    if (previous === null || previous.control !== expected || previous.delivery === 'offered') {
+      return false;
+    }
+    this.replace(true);
+    this.command = new Command(revision, revision, this.request, 'preparing', true);
+    this.publish();
+    return true;
+  }
+
+  async restart(
+    revision: number,
+    expected: number,
+    generation: number,
+    serial: number,
+  ): Promise<boolean> {
+    const previous = this.currentCommand();
+    const live = this.liveRuntime();
+    const options = this.sharedState.vpnOptions;
+    if (
+      previous === null ||
+      previous.control !== expected ||
+      previous.delivery !== 'submitted' ||
+      this.transition !== null ||
+      live === null ||
+      live.run.generation !== generation ||
+      live.run.serial !== serial ||
+      live.satisfiedBy !== previous.request ||
+      options === null
+    ) {
+      return false;
+    }
+    const request = this.replace(true);
+    const cmd = new Command(revision, expected, request, 'preparing', true);
+    this.command = cmd;
+    this.outstanding = this.outstanding + 1;
+    this.publish();
+    try {
+      cmd.delivery = 'submitted';
+      this.publish();
+      const startedAt = Date.now();
+      await this.enqueue((): Promise<void> => {
+        return this.startResources(request, options, startedAt).then((): void => {});
+      });
+      const committed = this.runtime !== null && this.runtime.satisfiedBy === request && this.isCurrent(request);
+      if (!committed) {
+        await this.abandon(request, ServiceFailure.start());
+      }
+      return committed;
+    } finally {
+      this.outstanding = this.outstanding - 1;
+      this.publish();
+    }
+  }
+
+  openFrameSession(deliver: (data: Uint8Array) => void, release: () => void): number {
+    if (this.dartSession !== 0) {
+      this.closeFrameSession();
+    }
+    let session = 0;
+    session = openSession((data: Uint8Array): void => {
+      deliver(data);
+    }, (): void => {
+      if (session !== 0 && this.dartSession === session) {
+        this.dartSession = 0;
+        if (this.frameClosedListener !== null) {
+          this.frameClosedListener();
+        }
+      }
+      release();
+    });
+    if (session !== 0) {
+      this.dartSession = session;
+    }
+    return session;
+  }
+
+  sendFrame(bytes: Uint8Array): boolean {
+    if (this.dartSession === 0) {
+      return false;
+    }
+    const sent = coreSend(this.dartSession, bytes);
+    if (!sent) {
+      this.closeFrameSession();
+    }
+    return sent;
+  }
+
+  closeFrameSession(): void {
+    const session = this.dartSession;
+    this.dartSession = 0;
+    if (session !== 0) {
+      closeSession(session);
+    }
+  }
+
+  setUsageRecording(on: boolean): void {
+    this.usageEnabled = on;
+    if (!on) {
+      this.core.stopUsage().catch((error: Error): void => {
+        logWarn(`usage.stop failed: ${errorMessage(error)}`);
+      });
+    }
+  }
+
+  async collectUsage(): Promise<void> {
+    if (!this.usageEnabled) {
+      return;
+    }
+    try {
+      const raw = await this.core.takeUsage();
+      const batch = JSON.parse(raw) as Record<string, Object>;
+      const id = batch['id'];
+      if (typeof id !== 'number' || (id as number) === 0) {
+        return;
+      }
+      this.ensureUsageDir();
+      const path = `${this.usageDir}/${id}.json`;
+      const tmp = `${this.usageDir}/kept.tmp`;
+      writeTextFile(tmp, raw);
+      try {
+        renameFile(tmp, path);
+      } catch (_error) {
+        removeFile(tmp);
+        throw new Error(`Unable to keep ${id}.json`);
+      }
+      await this.core.ackUsage(id as number);
+    } catch (error) {
+      logWarn(`usage collection failed: ${errorMessage(error as Error)}`);
+      throw error as Error;
+    }
+  }
+
+  listUsage(): string[] {
+    try {
+      if (!fileExists(this.usageDir)) {
+        return [];
+      }
+      const names = listFiles(this.usageDir);
+      const kept = names.filter((name: string): boolean => /^[0-9]{1,18}\.json$/.test(name));
+      kept.sort((a: string, b: string): number => {
+        const left = Number(a.substring(0, a.length - 5));
+        const right = Number(b.substring(0, b.length - 5));
+        return left - right;
+      });
+      return kept;
+    } catch (error) {
+      logWarn(`unable to list usage: ${errorMessage(error as Error)}`);
+      return [];
+    }
+  }
+
+  readUsage(name: string): string {
+    if (!/^[0-9]{1,18}\.json$/.test(name)) {
+      throw new Error(`Not a kept batch: ${name}`);
+    }
+    return readTextFile(`${this.usageDir}/${name}`);
+  }
+
+  dropUsage(name: string): void {
+    if (!/^[0-9]{1,18}\.json$/.test(name)) {
+      throw new Error(`Not a kept batch: ${name}`);
+    }
+    const path = `${this.usageDir}/${name}`;
+    if (fileExists(path)) {
+      removeFile(path);
+    }
+  }
+
+  clearUsage(): void {
+    this.usageEnabled = false;
+    this.core.stopUsage().catch((error: Error): void => {
+      logWarn(`usage.stop failed: ${errorMessage(error)}`);
+    });
+    try {
+      if (fileExists(this.usageDir)) {
+        removeDirectory(this.usageDir);
+      }
+    } catch (error) {
+      logWarn(`unable to clear usage: ${errorMessage(error as Error)}`);
+      throw error as Error;
+    }
+  }
+
+  private ensureUsageDir(): void {
+    if (!fileExists(this.usageDir)) {
+      makeDirectory(this.usageDir);
+    }
+  }
+
+  async shutdown(): Promise<void> {
+    this.closeFrameSession();
+    if (this.networkObserver !== null) {
+      this.networkObserver.stop();
+      this.networkObserver = null;
+    }
+    await this.enqueue((): Promise<void> => this.stopResourcesInternal());
+    this.publish();
+    this.core.close();
+  }
+
+  coreOperations(): CoreOperations {
+    return this.core;
+  }
+}

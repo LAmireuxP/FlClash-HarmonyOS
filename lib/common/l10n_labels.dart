@@ -123,6 +123,16 @@ extension RestoreStrategyL10n on RestoreStrategy {
   }
 }
 
+extension InterfaceStyleL10n on InterfaceStyle {
+  String get label {
+    final appLocalizations = currentAppLocalizations;
+    return switch (this) {
+      InterfaceStyle.classic => appLocalizations.interfaceStyleClassic,
+      InterfaceStyle.liquid => appLocalizations.interfaceStyleLiquid,
+    };
+  }
+}
+
 extension ColorStyleL10n on ColorStyle {
   String get label {
     final appLocalizations = currentAppLocalizations;

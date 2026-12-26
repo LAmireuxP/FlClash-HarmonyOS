@@ -28,7 +28,7 @@ double appIconMarginOf(double size, [double? body]) =>
 
 double get hostAppIconBody => system.isMacOS
     ? appIconBodies.macOS
-    : system.isAndroid
+    : system.isMobile
     ? appIconBodies.android
     : system.isWindows
     ? appIconBodies.windows

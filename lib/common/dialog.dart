@@ -12,6 +12,7 @@ import 'context.dart';
 import 'input_limits.dart';
 import 'print.dart';
 import 'string.dart';
+import 'system.dart';
 
 class Dialogs {
   Dialogs._();
@@ -297,7 +298,14 @@ class Dialogs {
     if (res != true) {
       return;
     }
-    unawaited(launchUrl(Uri.parse(url)));
+    unawaited(
+      launchUrl(
+        Uri.parse(url),
+        mode: system.isOhos
+            ? LaunchMode.externalApplication
+            : LaunchMode.platformDefault,
+      ),
+    );
   }
 }
 
