@@ -22,55 +22,55 @@
     },
     {
       "name": "permission_reason_internet",
-      "value": ""
+      "value": "Access the network and connect to proxy servers"
     },
     {
       "name": "permission_reason_read_media",
-      "value": ""
+      "value": "Read images and files to import profiles and custom icons"
     },
     {
       "name": "permission_reason_write_media",
-      "value": ""
+      "value": "Save exported profiles, logs and backups to storage"
     },
     {
       "name": "permission_reason_camera",
-      "value": ""
+      "value": "Scan QR codes to import proxy profiles"
     },
     {
       "name": "permission_reason_get_wifi_info",
-      "value": ""
+      "value": "Read Wi-Fi information to detect the local network"
     },
     {
       "name": "permission_reason_read_pasteboard",
-      "value": ""
+      "value": "Read proxy profile links copied to the clipboard"
     },
     {
       "name": "permission_reason_keep_background_running_system",
-      "value": ""
+      "value": "Keep the VPN connection running in the background"
     },
     {
       "name": "permission_reason_keep_background_running",
-      "value": ""
+      "value": "Keep the VPN connection running in the background"
     },
     {
       "name": "permission_reason_get_network_info",
-      "value": ""
+      "value": "Check the current network status"
     },
     {
       "name": "permission_reason_use_fraud_app_picker",
-      "value": ""
+      "value": "Open the system app picker to choose apps for split tunneling"
     },
     {
       "name": "permission_reason_detect_gesture_reason",
-      "value": ""
+      "value": "Detect gestures for in-app navigation"
     },
     {
       "name": "widget_desc",
-      "value": ""
+      "value": "FlClash quick controls for the home screen."
     },
     {
       "name": "widget_display_name",
-      "value": ""
+      "value": "FlClash"
     }
   ]
 }
