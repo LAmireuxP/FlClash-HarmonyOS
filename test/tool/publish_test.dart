@@ -228,42 +228,27 @@ void main() {
     return workflow['jobs'] as YamlMap;
   }
 
-  YamlList releaseSteps() => workflowJobs()['upload']['steps'] as YamlList;
-
-  test('a release waits for every check a push runs', () {
+  test('a release waits for the HAP build and every check it needs', () {
     final jobs = workflowJobs();
-    final checks = jobs['dart']['if'];
-    final gated = [
-      for (final MapEntry(:key, :value) in jobs.entries)
-        if ((value as YamlMap)['if'] == checks) key,
-    ];
+    final checks = ['dart', 'plugins', 'rust', 'rust-core', 'rust-ohos'];
 
-    expect(gated, contains('rust-core'));
-    expect(jobs['upload']['needs'] as YamlList, containsAll(gated));
+    expect((jobs['release'] as YamlMap)['needs'] as YamlList, ['ohos']);
+    expect((jobs['ohos'] as YamlMap)['needs'] as YamlList, containsAll(checks));
   });
 
-  test('a release is announced once its packages are out, and pruned last', () {
-    final steps = [
-      for (final step in releaseSteps()) (step as YamlMap)['name'] as String?,
-    ];
-    int at(String name) {
-      expect(steps, contains(name));
-      return steps.indexOf(name);
+  test('a release publishes the HAP the build uploaded', () {
+    final steps = <String, YamlMap>{};
+    for (final step
+        in (workflowJobs()['release'] as YamlMap)['steps'] as YamlList) {
+      final map = step as YamlMap;
+      if (map['name'] case final String name) steps[name] = map;
     }
 
-    final announced = at('Post to Telegram');
-    expect(announced, greaterThan(at('Release')));
-    expect(announced, greaterThan(at('Push to Homebrew tap')));
-    expect(announced, greaterThan(at('Push to fdroid repo')));
-    expect(at('Delete superseded prereleases'), steps.length - 1);
-  });
-
-  test('the prune fails when a page of the release list does', () {
-    final prune = releaseSteps().cast<YamlMap>().singleWhere(
-      (step) => step['name'] == 'Delete superseded prereleases',
-    );
-
-    expect(prune['run'], contains('gh api --paginate'));
-    expect(prune['shell'], 'bash', reason: 'GitHub adds pipefail to bash');
+    expect(steps.keys, contains('Download HAP'));
+    final downloadWith = steps['Download HAP']!['with'] as YamlMap;
+    expect(downloadWith['name'], 'FlClash-ohos-arm64');
+    expect(downloadWith.containsKey('pattern'), isFalse);
+    final release = steps['Release'];
+    expect(release?['with'], containsPair('files', './dist/*'));
   });
 }

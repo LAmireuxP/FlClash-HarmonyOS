@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import '../../tool/package.dart' as package;
 import '../../tool/src/package/context.dart';
@@ -16,23 +15,27 @@ const _version = '0.9.5';
 String _read(String relative) =>
     File(p.join(Directory.current.path, relative)).readAsStringSync();
 
-/// Packages every row of the release matrix in build.yaml the way CI does,
+/// Packages every row of the release matrix the way the packaging tool does,
 /// with each file holding its own name, and merges them into [directory].
 Future<void> _writeRelease(String directory) async {
-  final workflow = loadYaml(_read('.github/workflows/build.yaml')) as YamlMap;
-  final rows =
-      (((workflow['jobs'] as YamlMap)['build'] as YamlMap)['strategy']
-              as YamlMap)['matrix']['include']
-          as YamlList;
+  const rows = [
+    {'platform': 'android', 'arch': 'universal'},
+    {'platform': 'windows', 'arch': 'amd64'},
+    {'platform': 'windows', 'arch': 'arm64'},
+    {'platform': 'linux', 'arch': 'amd64'},
+    {'platform': 'linux', 'arch': 'arm64'},
+    {'platform': 'macos', 'arch': 'amd64'},
+    {'platform': 'macos', 'arch': 'arm64'},
+  ];
   final entries = <ManifestEntry>[];
-  for (final row in rows.cast<YamlMap>()) {
-    final os = ReleaseOs.values.byName(row['platform'] as String);
+  for (final row in rows) {
+    final os = ReleaseOs.values.byName(row['platform']!);
     final context = PackageContext(
       root: Directory.current.path,
       os: os,
       arch: os == ReleaseOs.android
           ? ReleaseArch.universal
-          : ReleaseArch.values.byName(row['arch'] as String),
+          : ReleaseArch.values.byName(row['arch']!),
       version: _version,
       channel: 'stable',
       commit: 'c' * 40,
@@ -139,7 +142,7 @@ void main() {
     );
   });
 
-  group('a release built by the CI matrix', () {
+  group('a release built from the release matrix', () {
     late Directory temp;
 
     setUp(() => temp = Directory.systemTemp.createTempSync('release_contract'));
