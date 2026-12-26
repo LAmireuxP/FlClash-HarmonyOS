@@ -1,4 +1,9 @@
-#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows, test))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows,
+    test
+))]
 #[cfg_attr(not(windows), allow(dead_code))]
 mod facts;
 #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
@@ -6,7 +11,10 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), test))]
-#[cfg_attr(not(all(target_os = "linux", not(target_env = "ohos"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "linux", not(target_env = "ohos"))),
+    allow(dead_code)
+)]
 mod netlink;
 #[cfg(windows)]
 mod windows;
@@ -48,7 +56,11 @@ pub fn listen(sink: StreamSink<NetworkState, SseCodec>) {
 }
 
 #[cfg_attr(
-    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
+    not(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    )),
     allow(dead_code)
 )]
 #[derive(Clone)]
@@ -62,7 +74,11 @@ impl Notifier {
 
 fn start() -> Option<Sender<Signal>> {
     let (sender, receiver) = mpsc::channel();
-    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows))]
+    #[cfg(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    ))]
     platform::watch(Notifier(sender.clone()));
     std::thread::Builder::new()
         .name("network-watch".to_owned())
@@ -126,7 +142,11 @@ fn settle(receiver: &Receiver<Signal>, quiet: Duration, max: Duration) -> bool {
     }
 }
 
-#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+))]
 mod platform {
     #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     pub use super::linux::{slept, state, watch};
@@ -136,7 +156,11 @@ mod platform {
     pub use super::windows::{refresh, slept, state, watch};
 }
 
-#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod platform {
     pub fn state() -> Option<super::NetworkState> {
         None

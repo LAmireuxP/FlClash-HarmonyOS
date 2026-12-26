@@ -7,7 +7,11 @@ use std::sync::{Mutex, PoisonError};
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod unsupported;
 #[cfg(windows)]
 mod windows;
@@ -16,7 +20,11 @@ mod windows;
 pub use linux::{hide, open_menu, set_title, show};
 #[cfg(target_os = "macos")]
 pub use macos::{hide, open_menu, set_title, show};
-#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 pub use unsupported::{hide, open_menu, set_title, show};
 #[cfg(windows)]
 pub use windows::{hide, open_menu, set_title, show};
@@ -28,7 +36,11 @@ pub fn listen(sink: StreamSink<TraySignal, SseCodec>) {
 }
 
 #[cfg_attr(
-    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
+    not(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    )),
     allow(dead_code)
 )]
 fn emit(kind: TraySignalKind, item_id: u32) {

@@ -37,13 +37,20 @@ pub fn listen(sink: StreamSink<String, SseCodec>) {
         links.pending = deliver(&sink, pending);
         links.sink = Some(sink);
     }
-    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))]
+    #[cfg(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos"
+    ))]
     super::observe_links();
 }
 
 // A link no listener takes waits for the next one rather than being dropped.
 #[cfg_attr(
-    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
+    not(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    )),
     allow(dead_code)
 )]
 pub(super) fn push(link: String) {
