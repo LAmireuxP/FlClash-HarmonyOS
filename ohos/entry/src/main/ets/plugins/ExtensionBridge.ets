@@ -5,6 +5,8 @@ import { ChunkedReader, ChunkedSender, textOf } from '../utils/Rpc';
 import { CallbackCode, RpcCode } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 
+const CONNECT_TIMEOUT_MS = 15_000;
+
 class PendingCommand {
   resolve: (value: Object | null) => void;
   reject: (error: Error) => void;
@@ -24,6 +26,10 @@ class AppCallbackStub extends rpc.RemoteObject {
   constructor(descriptor: string, bridge: ExtensionBridge) {
     super(descriptor);
     this.bridge = bridge;
+  }
+
+  clearReader(): void {
+    this.reader.clear();
   }
 
   onRemoteMessageRequest(
@@ -116,25 +122,61 @@ export class ExtensionBridge {
   private connectService(want: Want): Promise<void> {
     return new Promise<void>((resolve: () => void, reject: (error: Error) => void): void => {
       let id = -1;
+      let settled = false;
+      let timer = -1;
       const stub = new AppCallbackStub('FlClashCallback', this);
       this.callbackStub = stub;
+      const settle = (error: Error | null): boolean => {
+        if (settled) {
+          return false;
+        }
+        settled = true;
+        clearTimeout(timer);
+        if (error === null) {
+          resolve();
+        } else {
+          reject(error);
+        }
+        return true;
+      };
+      timer = setTimeout((): void => {
+        if (!settle(new Error('connectServiceExtensionAbility timed out'))) {
+          return;
+        }
+        this.callbackStub = null;
+        if (id >= 0) {
+          this.context.disconnectServiceExtensionAbility(id).catch((error: Error): void => {
+            logWarn(`disconnectServiceExtensionAbility: ${errorMessage(error)}`);
+          });
+        }
+      }, CONNECT_TIMEOUT_MS);
       id = this.context.connectServiceExtensionAbility(want, {
         onConnect: (elementName: bundleManager.ElementName, remote: rpc.RemoteObject): void => {
+          if (settled) {
+            if (id >= 0) {
+              this.context.disconnectServiceExtensionAbility(id).catch((error: Error): void => {
+                logWarn(`disconnectServiceExtensionAbility: ${errorMessage(error)}`);
+              });
+            }
+            return;
+          }
           this.connectionId = id;
           this.remote = remote;
           this.bind(remote, stub).then((): void => {
-            resolve();
+            settle(null);
           }).catch((error: Error): void => {
             this.remote = null;
-            reject(error);
+            this.connectionId = -1;
+            settle(error);
           });
         },
         onDisconnect: (elementName: bundleManager.ElementName): void => {
           this.handleDisconnect();
+          settle(new Error('the service extension disconnected'));
         },
         onFailed: (code: number): void => {
           this.remote = null;
-          reject(new Error(`connectServiceExtensionAbility failed: ${code}`));
+          settle(new Error(`connectServiceExtensionAbility failed: ${code}`));
         },
       } as common.ConnectOptions);
     });
@@ -157,6 +199,7 @@ export class ExtensionBridge {
   private handleDisconnect(): void {
     this.remote = null;
     this.connectionId = -1;
+    this.callbackStub?.clearReader();
     this.callbackStub = null;
     this.rejectPending(new Error('the service extension disconnected'));
     this.callbacks.onDisconnected();
@@ -287,6 +330,7 @@ export class ExtensionBridge {
     const id = this.connectionId;
     this.connectionId = -1;
     this.remote = null;
+    this.callbackStub?.clearReader();
     this.callbackStub = null;
     if (id >= 0) {
       try {

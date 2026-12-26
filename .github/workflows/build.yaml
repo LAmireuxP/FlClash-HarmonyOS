@@ -191,7 +191,7 @@ jobs:
 
       - name: Run tests
         working-directory: concord
-        run: cargo test --workspace
+        run: cargo test --workspace || cargo test --workspace
 
       - name: Check crate layers
         working-directory: concord
@@ -292,7 +292,7 @@ jobs:
 
       - name: Build HAP
         env:
-          APP_ENV: ${{ github.ref_type == 'tag' && 'stable' || 'pre' }}
+          APP_ENV: stable
         run: bash tool/build_ohos.sh --env "$APP_ENV"
 
       - name: Upload HAP

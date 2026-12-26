@@ -2,6 +2,18 @@ import { rpc } from '@kit.IPCKit';
 import { util } from '@kit.ArkTS';
 
 const CHUNK_SIZE = 4096;
+const MAX_PENDING_SESSIONS = 64;
+const SESSION_TIMEOUT_MS = 60_000;
+
+class PartialSession {
+  parts: number[][];
+  updatedAt: number;
+
+  constructor(parts: number[][], updatedAt: number) {
+    this.parts = parts;
+    this.updatedAt = updatedAt;
+  }
+}
 
 export function bytesOf(text: string): Uint8Array {
   return util.TextEncoder.create().encodeInto(text);
@@ -63,18 +75,47 @@ export class ChunkedSender {
 }
 
 export class ChunkedReader {
-  private buffers: Map<number, number[][]> = new Map<number, number[][]>();
+  private buffers: Map<number, PartialSession> = new Map<number, PartialSession>();
+
+  clear(): void {
+    this.buffers.clear();
+  }
+
+  private evict(now: number): void {
+    const keys: number[] = [];
+    this.buffers.forEach((pending: PartialSession, sessionId: number): void => {
+      if (now - pending.updatedAt > SESSION_TIMEOUT_MS) {
+        keys.push(sessionId);
+      }
+    });
+    for (let i = 0; i < keys.length; i++) {
+      this.buffers.delete(keys[i]);
+    }
+    if (this.buffers.size <= MAX_PENDING_SESSIONS) {
+      return;
+    }
+    const ordered: number[] = [];
+    this.buffers.forEach((_pending: PartialSession, sessionId: number): void => {
+      ordered.push(sessionId);
+    });
+    for (let i = 0; i < ordered.length && this.buffers.size > MAX_PENDING_SESSIONS; i++) {
+      this.buffers.delete(ordered[i]);
+    }
+  }
 
   read(sequence: rpc.MessageSequence): Uint8Array | null {
     const sessionId = sequence.readInt();
     const isLast = sequence.readBoolean();
     const length = sequence.readInt();
     const chunk: number[] = length > 0 ? sequence.readByteArray() : [];
+    const now = Date.now();
     const existing = this.buffers.get(sessionId);
-    const parts = existing === undefined ? [] : existing;
+    const parts = existing === undefined ? [] : existing.parts;
     parts.push(chunk);
     if (!isLast) {
-      this.buffers.set(sessionId, parts);
+      this.buffers.delete(sessionId);
+      this.buffers.set(sessionId, new PartialSession(parts, now));
+      this.evict(now);
       return null;
     }
     this.buffers.delete(sessionId);

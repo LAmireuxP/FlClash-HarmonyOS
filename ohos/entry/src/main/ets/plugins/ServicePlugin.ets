@@ -19,7 +19,7 @@ import {
   PACKAGE_NAME,
   SERVICE_CHANNEL,
 } from '../utils/Protocol';
-import { errorMessage } from '../utils/Log';
+import { errorMessage, logWarn } from '../utils/Log';
 import NotificationManager from '../managers/NotificationManager';
 
 function recordOfArgs(value: Object | null | undefined): Record<string, Object> {
@@ -158,9 +158,13 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     }
     this.background = active;
     if (active) {
-      this.notifications.startContinuousTask().catch((): void => {});
+      this.notifications.startContinuousTask().catch((error: Error): void => {
+        logWarn(`startContinuousTask failed: ${errorMessage(error)}`);
+      });
     } else {
-      this.notifications.stopContinuousTask().catch((): void => {});
+      this.notifications.stopContinuousTask().catch((error: Error): void => {
+        logWarn(`stopContinuousTask failed: ${errorMessage(error)}`);
+      });
     }
   }
 
@@ -227,7 +231,13 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
           result.error('INVALID_ARGUMENT', 'The frame must be base64 text', null);
           return;
         }
-        const bytes = new util.Base64Helper().decodeSync(encoded as string);
+        let bytes: Uint8Array;
+        try {
+          bytes = new util.Base64Helper().decodeSync(encoded as string);
+        } catch (error) {
+          result.error('INVALID_ARGUMENT', `The frame is not valid base64: ${errorMessage(error as Error)}`, null);
+          return;
+        }
         this.bridge.sendFrame(bytes).then((): void => {
           result.success(true);
         }).catch((error: Error): void => {

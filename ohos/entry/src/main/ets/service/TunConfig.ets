@@ -372,10 +372,15 @@ export function buildVpnConfig(options: VpnOptions, bundleName: string): VpnConf
   if (access.enable) {
     if (access.mode === AccessControlMode.ACCEPT_SELECTED) {
       const trusted = access.acceptList.filter((name: string): boolean => name.length > 0);
-      if (trusted.indexOf(bundleName) === -1) {
-        trusted.push(bundleName);
+      if (trusted.length > 0) {
+        if (trusted.indexOf(bundleName) === -1) {
+          trusted.push(bundleName);
+        }
+        config.trustedApplications = trusted;
       }
-      config.trustedApplications = trusted;
+      // An empty whitelist must not collapse to bundleName alone: that would
+      // trust only this app and let every other app bypass the VPN silently.
+      // Leaving trustedApplications unset keeps the tunnel over all apps.
     } else {
       config.blockedApplications = access.rejectList.filter((name: string): boolean => name !== bundleName);
     }

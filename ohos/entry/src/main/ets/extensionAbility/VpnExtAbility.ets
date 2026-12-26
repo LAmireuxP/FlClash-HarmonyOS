@@ -17,6 +17,10 @@ export class ServiceStub extends rpc.RemoteObject {
     this.host = host;
   }
 
+  clearReader(): void {
+    this.reader.clear();
+  }
+
   onRemoteMessageRequest(
     code: number,
     send: rpc.MessageSequence,
@@ -89,6 +93,7 @@ export default class VpnExtAbility extends VpnExtensionAbility {
 
   onDisconnect(want: Want): void {
     this.callback = undefined;
+    this.stub?.clearReader();
     this.machine?.closeFrameSession();
   }
 
@@ -96,14 +101,16 @@ export default class VpnExtAbility extends VpnExtensionAbility {
     const machine = this.machine;
     this.machine = undefined;
     this.callback = undefined;
+    this.stub?.clearReader();
     if (machine !== undefined) {
       machine.shutdown().catch((error: Error): void => {
         logWarn(`shutdown failed: ${errorMessage(error)}`);
       });
+    } else {
+      this.vpnConnection?.destroy().catch((error: Error): void => {
+        logWarn(`vpn destroy failed: ${errorMessage(error)}`);
+      });
     }
-    this.vpnConnection?.destroy().catch((error: Error): void => {
-      logWarn(`vpn destroy failed: ${errorMessage(error)}`);
-    });
   }
 
   onMemoryLevel(level: AbilityConstant.MemoryLevel): void {

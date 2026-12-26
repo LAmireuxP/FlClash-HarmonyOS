@@ -390,17 +390,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(container.read(appSettingProvider).autoCheckUpdate, isFalse);
-
+    await tester.tap(find.text(l10n.updateChannel));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.updateChannelPre), findsNothing);
+    await tester.tap(find.text(l10n.updateChannelStable).last);
+    await tester.pumpAndSettle();
     expect(
       container.read(appSettingProvider).updateChannel,
       UpdateChannel.stable,
     );
-    await tester.tap(find.text(l10n.updateChannel));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.updateChannelPre));
-    await tester.pumpAndSettle();
-    expect(container.read(appSettingProvider).updateChannel, UpdateChannel.pre);
-    expect(find.text(l10n.updateChannelPre), findsOneWidget);
     expect(tester.takeException(), null);
   });
 

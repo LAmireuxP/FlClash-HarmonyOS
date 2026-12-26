@@ -7,6 +7,7 @@ import {
   MethodResult,
 } from '@ohos/flutter_ohos';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { antifraudPicker } from '@kit.DeviceSecurityKit';
 import { connection } from '@kit.NetworkKit';
 import { promptAction } from '@kit.ArkUI';
 import EntryAbility from '../entryability/EntryAbility';
@@ -52,7 +53,18 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
     this.netConnection = netConnection;
     netConnection.on('netAvailable', (handle: connection.NetHandle): void => {
       if (handle !== undefined && handle.netId !== undefined) {
-        this.networks.set(handle.netId, []);
+        if (!this.networks.has(handle.netId)) {
+          let bearerTypes: connection.NetBearType[] = [];
+          try {
+            const capabilities = connection.getNetCapabilitiesSync(handle);
+            if (capabilities.bearerTypes !== undefined) {
+              bearerTypes = capabilities.bearerTypes;
+            }
+          } catch (error) {
+            logWarn(`unable to read network capabilities: ${errorMessage(error as Error)}`);
+          }
+          this.networks.set(handle.netId, bearerTypes);
+        }
         this.publishNetwork();
       }
     });
@@ -81,6 +93,7 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
     const netConnection = this.netConnection;
     this.netConnection = undefined;
     this.networks.clear();
+    this.lastReported = '';
     if (netConnection !== undefined) {
       netConnection.unregister((_err: Error): void => {});
     }
@@ -157,7 +170,24 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
         result.success(true);
         break;
       case 'getPackages':
-        result.success('[]');
+        antifraudPicker.selectFraudApp(this.ability.context).then((pickerResult: antifraudPicker.AntifraudAppResult): void => {
+          const list: Record<string, Object>[] = [];
+          for (let i = 0; i < pickerResult.appInfo.length; i++) {
+            const info = pickerResult.appInfo[i];
+            const item: Record<string, Object> = {
+              'packageName': info.bundleName,
+              'label': info.label,
+              'system': false,
+              'internet': true,
+              'lastUpdateTime': 0,
+            };
+            list.push(item);
+          }
+          result.success(JSON.stringify(list));
+        }).catch((error: Error): void => {
+          logWarn(`getPackages failed: ${errorMessage(error)}`);
+          result.success('[]');
+        });
         break;
       case 'getChinaPackageNames':
         result.success('[]');

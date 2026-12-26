@@ -169,7 +169,7 @@ class AboutView extends ConsumerWidget {
                 leading: buildLeading(AppGlyphs.updateChannel),
                 minHeight: badgeRowHeight,
                 title: (l) => l.updateChannel,
-                options: UpdateChannel.values,
+                options: const [UpdateChannel.stable],
                 textBuilder: (channel) => channel.label,
                 selector: appSettingProvider.select(
                   (state) => state.updateChannel,

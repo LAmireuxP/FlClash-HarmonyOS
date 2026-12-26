@@ -13,6 +13,7 @@ export class NetworkObserver {
   private selectedNetId: number = -1;
   private lastDns: string[] = [];
   private lastNetId: number = -1;
+  private disconnected: boolean = false;
   private started: boolean = false;
   private core: CoreOperations;
 
@@ -182,6 +183,9 @@ export class NetworkObserver {
   private publish(): void {
     const selected = this.selectedNetId;
     if (selected === -1) {
+      if (this.lastNetId !== -1) {
+        this.disconnected = true;
+      }
       return;
     }
     const network = this.networkMap.get(selected);
@@ -198,7 +202,7 @@ export class NetworkObserver {
         }
       }
     }
-    const changed = this.lastNetId !== -1 && this.lastNetId !== selected;
+    const changed = this.lastNetId !== -1 && (this.disconnected || this.lastNetId !== selected);
     let sameDns = dnsList.length === this.lastDns.length;
     if (sameDns) {
       for (let i = 0; i < dnsList.length; i++) {
@@ -213,6 +217,7 @@ export class NetworkObserver {
     }
     this.lastDns = dnsList;
     this.lastNetId = selected;
-    this.core.updateNetwork(dnsList, changed);
+    this.disconnected = false;
+    this.core.updateNetwork(dnsList.length > 0 ? dnsList : null, changed);
   }
 }

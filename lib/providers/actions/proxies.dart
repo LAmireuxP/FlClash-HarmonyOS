@@ -478,7 +478,7 @@ class ProxiesAction extends _$ProxiesAction {
           return;
         }
         pending.finish(target.key);
-        if (window.probes.isEmpty) {
+        if (window.probes.isEmpty && identical(_delayWindow, window)) {
           _delayWindow = null;
         }
       });

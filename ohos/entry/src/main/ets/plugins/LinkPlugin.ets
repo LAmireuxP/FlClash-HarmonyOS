@@ -26,6 +26,7 @@ export default class LinkPlugin implements FlutterPlugin, MethodCallHandler {
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
     this.channel?.setMethodCallHandler(null);
     this.channel = undefined;
+    this.taken = false;
   }
 
   receiveWant(want: Want): void {
