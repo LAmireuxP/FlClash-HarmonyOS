@@ -1,3 +1,24 @@
+diff --git a/lib/navigation_dock.dart b/lib/navigation_dock.dart
+index 6776fc0..9053814 100644
+--- a/lib/navigation_dock.dart
++++ b/lib/navigation_dock.dart
+@@ -1531,9 +1531,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
+       (height, label) => math.max(height, label.height),
+     );
+     final glass = LiquidGlassScope.of(context);
++    final pill = LiquidGlassStyle.pill(colorScheme);
++    final dockStyle = pill.copyWith(
++      tint: pill.tint.withValues(alpha: 0.62),
++      contrast: colorScheme.brightness == Brightness.dark ? -0.52 : 0.5,
++      haze: 0.82,
++    );
+     final bar = _DockSurface(
+       glass: glass,
+-      style: LiquidGlassStyle.pill(colorScheme),
++      style: dockStyle,
+       glow: _touchGlow,
+       child: Surface(
+         color: glass
 diff --git a/lib/scroll_behavior.dart b/lib/scroll_behavior.dart
 index ab6a9b1..afca5d9 100644
 --- a/lib/scroll_behavior.dart

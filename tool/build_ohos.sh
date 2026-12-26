@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-env_name="pre"
+env_name="stable"
 verbose=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -47,4 +47,5 @@ if [[ ! -f "$built" ]]; then
 fi
 target="dist/FlClash-${version}-ohos-arm64.hap"
 cp "$built" "$target"
+python3 "$root/tool/check_ohos_resources.py" "$target"
 echo "Built ${target}"

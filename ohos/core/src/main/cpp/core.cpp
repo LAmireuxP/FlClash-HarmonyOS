@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 extern "C" {
 typedef void (*ConcordCallback)(void *context);
@@ -144,6 +145,15 @@ struct ProtectBridge {
 
 static ProtectBridge g_bridge;
 
+static void FailPendingProtects(std::vector<std::shared_ptr<PendingProtect>> &pending) {
+    for (auto &call : pending) {
+        std::lock_guard<std::mutex> lock(call->mutex);
+        call->result = false;
+        call->done = true;
+        call->doorbell.notify_all();
+    }
+}
+
 static void ProtectCallJs(napi_env env, napi_value js_callback, void *context, void *data) {
     (void)context;
     int32_t id = reinterpret_cast<intptr_t>(data);
@@ -226,48 +236,42 @@ static napi_value SetPlatformHost(napi_env env, napi_callback_info info) {
     }
     ConcordOhosHost host = {};
     host.context = &g_bridge;
-    host.protect = ProtectCallback;
+    host.protect = nullptr;
     host.release = nullptr;
-    if (argc == 0 || type == napi_undefined || type == napi_null) {
-        concord_set_platform_host(nullptr);
-        napi_threadsafe_function previous = nullptr;
-        {
-            std::lock_guard<std::mutex> lock(g_bridge.mutex);
-            previous = g_bridge.function;
-            g_bridge.function = nullptr;
-        }
-        if (previous != nullptr) {
-            napi_release_threadsafe_function(previous, napi_tsfn_release);
-        }
-        napi_value result = nullptr;
-        napi_create_int32(env, 0, &result);
-        return result;
-    }
     napi_threadsafe_function function = nullptr;
-    napi_value name = nullptr;
-    napi_create_string_utf8(env, "protect", NAPI_AUTO_LENGTH, &name);
-    if (napi_create_threadsafe_function(env, argv[0], nullptr, name, 0, 1, nullptr, nullptr, nullptr,
-                                        ProtectCallJs, &function) != napi_ok) {
-        napi_value result = nullptr;
-        napi_create_int32(env, -1, &result);
-        return result;
+    if (argc > 0 && type != napi_undefined && type != napi_null) {
+        napi_value name = nullptr;
+        napi_create_string_utf8(env, "protect", NAPI_AUTO_LENGTH, &name);
+        if (napi_create_threadsafe_function(env, argv[0], nullptr, name, 0, 1, nullptr, nullptr, nullptr,
+                                            ProtectCallJs, &function) != napi_ok) {
+            napi_value result = nullptr;
+            napi_create_int32(env, -1, &result);
+            return result;
+        }
+        host.protect = ProtectCallback;
     }
     napi_threadsafe_function previous = nullptr;
+    std::vector<std::shared_ptr<PendingProtect>> pending;
     {
         std::lock_guard<std::mutex> lock(g_bridge.mutex);
         previous = g_bridge.function;
         g_bridge.function = function;
+        for (auto &entry : g_bridge.calls) {
+            pending.push_back(entry.second);
+        }
+        g_bridge.calls.clear();
     }
+    FailPendingProtects(pending);
     if (previous != nullptr) {
         napi_release_threadsafe_function(previous, napi_tsfn_release);
     }
     int32_t answer = concord_set_platform_host(&host);
-    if (answer != 0) {
+    if (answer != 0 && function != nullptr) {
         std::lock_guard<std::mutex> lock(g_bridge.mutex);
         if (g_bridge.function == function) {
             g_bridge.function = nullptr;
-            napi_release_threadsafe_function(function, napi_tsfn_release);
         }
+        napi_release_threadsafe_function(function, napi_tsfn_release);
     }
     napi_value result = nullptr;
     napi_create_int32(env, answer, &result);

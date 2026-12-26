@@ -6,6 +6,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/app_manager.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
@@ -96,6 +97,35 @@ class _HomeShell extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (context.isLiquid && showBar && floating)
+                  PositionedDirectional(
+                    start: 0,
+                    end: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: SizedBox(
+                        height: NavigationDock.insetOf(context) + 28,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                SurfaceLevel.page
+                                    .colorOf(context.colorScheme)
+                                    .withValues(alpha: 0),
+                                SurfaceLevel.page
+                                    .colorOf(context.colorScheme)
+                                    .withValues(alpha: 0.86),
+                                SurfaceLevel.page.colorOf(context.colorScheme),
+                              ],
+                              stops: const [0, 0.55, 1],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 PositionedDirectional(
                   start: 0,
                   end: 0,

@@ -230,6 +230,9 @@ export class ServiceMachine {
       if (answer !== 0) {
         return 'the Concord core did not start';
       }
+      if (!this.core.setPassthroughHost()) {
+        return 'the Concord platform host did not start';
+      }
       this.coreStarted = true;
     }
     this.startNetworkObserver();
@@ -393,7 +396,7 @@ export class ServiceMachine {
             options,
             tunMtuOf(options),
             built.addresses.address,
-            built.addresses.dns,
+            built.addresses.coreDns,
             (socketFd: number): Promise<boolean> => this.protect(socketFd),
           );
         } catch (error) {

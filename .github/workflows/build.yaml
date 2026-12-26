@@ -292,7 +292,7 @@ jobs:
 
       - name: Build HAP
         env:
-          APP_ENV: ${{ env.IS_STABLE == 'true' && 'stable' || 'pre' }}
+          APP_ENV: ${{ github.ref_type == 'tag' && 'stable' || 'pre' }}
         run: bash tool/build_ohos.sh --env "$APP_ENV"
 
       - name: Upload HAP

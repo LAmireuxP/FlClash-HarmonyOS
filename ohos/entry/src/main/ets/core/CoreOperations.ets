@@ -23,6 +23,10 @@ export class CoreOperations {
     this.client.send('core.setPressure', params);
   }
 
+  setPassthroughHost(): boolean {
+    return setPlatformHost() === 0;
+  }
+
   updateNetwork(dns: string[] | null, interfaceChanged: boolean): boolean {
     const params: Record<string, Object> = {};
     if (dns !== null) {
@@ -69,7 +73,7 @@ export class CoreOperations {
       }
       await this.client.call('tun.start', params);
     } catch (error) {
-      setPlatformHost();
+      this.setPassthroughHost();
       throw error as Error;
     }
   }
@@ -83,7 +87,7 @@ export class CoreOperations {
       }
       logWarn(`tun.stop failed: ${errorMessage(error)}`);
     } finally {
-      setPlatformHost();
+      this.setPassthroughHost();
     }
   }
 

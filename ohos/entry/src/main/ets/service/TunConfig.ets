@@ -3,11 +3,11 @@ import { AccessControlMode, VpnOptions } from '../models/State';
 
 export class TunAddresses {
   address: string[];
-  dns: string[];
+  coreDns: string[];
 
-  constructor(address: string[], dns: string[]) {
+  constructor(address: string[], coreDns: string[]) {
     this.address = address;
-    this.dns = dns;
+    this.coreDns = coreDns;
   }
 }
 
@@ -312,9 +312,9 @@ export function configureTun(
     }
     addDns(endpoints[i].server);
   }
-  const addresses = endpoints.map((endpoint: Endpoint): string => endpoint.text);
-  const dns = options.dnsHijacking ? ['0.0.0.0'] : endpoints.map((endpoint: Endpoint): string => endpoint.server);
-  return new TunAddresses(addresses, dns);
+  const address = endpoints.map((endpoint: Endpoint): string => endpoint.text);
+  const coreDns = options.dnsHijacking ? ['0.0.0.0'] : endpoints.map((endpoint: Endpoint): string => endpoint.server);
+  return new TunAddresses(address, coreDns);
 }
 
 export interface VpnConfigResult {
@@ -358,9 +358,6 @@ export function buildVpnConfig(options: VpnOptions, bundleName: string, vpnId: s
     while (dns.length > 1) {
       dns.pop();
     }
-  }
-  if (options.dnsHijacking) {
-    dns.splice(0, dns.length, '0.0.0.0');
   }
   const config: vpnExtension.VpnConfig = {
     addresses: linkAddresses,

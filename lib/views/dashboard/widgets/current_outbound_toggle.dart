@@ -434,6 +434,7 @@ class _BloomStartToggleState extends State<BloomStartToggle>
                   primary,
                 ),
                 discColor: card,
+                softDisc: context.isLiquid,
                 ring: ring,
               ),
               child: SizedBox.square(
@@ -465,6 +466,7 @@ class _BloomPainter extends CustomPainter {
     required this.disc,
     required this.color,
     required this.discColor,
+    required this.softDisc,
     required this.ring,
   });
 
@@ -479,6 +481,7 @@ class _BloomPainter extends CustomPainter {
   final double disc;
   final Color color;
   final Color discColor;
+  final bool softDisc;
   final BorderSide? ring;
 
   @override
@@ -501,18 +504,55 @@ class _BloomPainter extends CustomPainter {
     canvas.restore();
     if (disc > 0) {
       final radius = size.width * _discSize / 2 * disc;
-      canvas
-        ..drawCircle(
-          center + _discShadowOffset * disc,
-          radius,
-          Paint()
-            ..color = _discShadow
-            ..maskFilter = const MaskFilter.blur(
-              BlurStyle.normal,
-              _discShadowSigma,
-            ),
-        )
-        ..drawCircle(center, radius, Paint()..color = discColor);
+      if (softDisc) {
+        final discRect = Rect.fromCircle(center: center, radius: radius);
+        canvas
+          ..drawCircle(
+            center + _discShadowOffset * disc,
+            radius,
+            Paint()
+              ..color = _discShadow
+              ..maskFilter = const MaskFilter.blur(
+                BlurStyle.normal,
+                _discShadowSigma * 2,
+              ),
+          )
+          ..drawCircle(
+            center,
+            radius,
+            Paint()
+              ..shader = RadialGradient(
+                colors: [
+                  discColor.withValues(alpha: 0.96),
+                  discColor.withValues(alpha: 0.9),
+                  discColor.withValues(alpha: 0.42),
+                  discColor.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.82, 0.96, 1],
+              ).createShader(discRect),
+          )
+          ..drawCircle(
+            center,
+            radius - 0.5,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = const Color(0x16FFFFFF),
+          );
+      } else {
+        canvas
+          ..drawCircle(
+            center + _discShadowOffset * disc,
+            radius,
+            Paint()
+              ..color = _discShadow
+              ..maskFilter = const MaskFilter.blur(
+                BlurStyle.normal,
+                _discShadowSigma,
+              ),
+          )
+          ..drawCircle(center, radius, Paint()..color = discColor);
+      }
     }
   }
 
@@ -522,5 +562,6 @@ class _BloomPainter extends CustomPainter {
       oldDelegate.disc != disc ||
       oldDelegate.color != color ||
       oldDelegate.discColor != discColor ||
+      oldDelegate.softDisc != softDisc ||
       oldDelegate.ring != ring;
 }
