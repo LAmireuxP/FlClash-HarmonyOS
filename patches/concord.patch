@@ -1,3 +1,108 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 63e453a..d3219b3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4352,9 +4352,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "rquickjs"
+-version = "0.14.0"
++version = "0.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a0a22bf72f515cc4189dd7c63d016f6de92a11eee98ddf7dd64794198f6eb34e"
++checksum = "7a4dcc7db1e888829a16605ecec1c3a9a77aced8f768f2edd8206aabfeeef5eb"
+ dependencies = [
+  "rquickjs-core",
+  "rquickjs-macro",
+@@ -4362,9 +4362,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "rquickjs-core"
+-version = "0.14.0"
++version = "0.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6657979a24d543e5fc66f32cef2f47ca82ce8eb55cec5f7d59a12b7b570bbf24"
++checksum = "4e1d41096cc0f517c0549e590c4aeca7ddde905b5e8db4a30b184210378f5bc5"
+ dependencies = [
+  "hashbrown 0.17.1",
+  "relative-path",
+@@ -4373,9 +4373,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "rquickjs-macro"
+-version = "0.14.0"
++version = "0.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0a2ea9adb03b669c933482ff740b683cd36be7cef23891657a8ccb850401d286"
++checksum = "81590547a29773caee283d5c11185a51d3f3e7b99a311276ec57ffdd15c18e14"
+ dependencies = [
+  "convert_case",
+  "indexmap",
+@@ -4388,9 +4388,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "rquickjs-sys"
+-version = "0.14.0"
++version = "0.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cee271d0eeba64f0915b846cb7ae02e16faf3dfdffdca91731101d9d30fe3423"
++checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
+ dependencies = [
+  "bindgen",
+  "cc",
+diff --git a/Cargo.toml b/Cargo.toml
+index d81f8dc..5235d45 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -201,7 +201,7 @@ toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+ brotli-decompressor = "6.2"
+ x509-parser = { version = "0.18", default-features = false }
+-rquickjs = { version = "0.14", default-features = false }
++rquickjs = { version = "0.15", default-features = false }
+ jaq-core = { version = "3.1", default-features = false, features = ["std"] }
+ jaq-std = { version = "3.0", default-features = false, features = ["std", "format", "log", "math", "regex", "time"] }
+ jaq-json = { version = "2.0", default-features = false, features = ["std", "sync"] }
+diff --git a/crates/mitm/src/quickjs/run.rs b/crates/mitm/src/quickjs/run.rs
+index b6e8695..d0e3951 100644
+--- a/crates/mitm/src/quickjs/run.rs
++++ b/crates/mitm/src/quickjs/run.rs
+@@ -631,20 +631,21 @@ fn run_thread(mut setup: Setup) -> Result<ScriptResult, ScriptError> {
+     started.map_err(fail)?;
+ 
+     loop {
+-        loop {
+-            match runtime.execute_pending_job() {
+-                Ok(true) => {}
+-                Ok(false) => break,
+-                Err(_) if state.done.borrow().is_some() => break,
+-                Err(job) => {
+-                    let message = job.0.with(|ctx| {
+-                        let value = ctx.catch();
+-                        value
+-                            .as_exception()
+-                            .map_or_else(|| "a job failed".to_string(), describe_exception)
+-                    });
+-                    return Err(fail(message));
+-                }
++        match context.with(|ctx| ctx.drain_jobs()) {
++            Ok(()) => {}
++            Err(_) if state.done.borrow().is_some() => {}
++            Err(job) => {
++                let message = context.with(|ctx| {
++                    job.into_value(&ctx).map_or_else(
++                        |_| "a job failed".to_string(),
++                        |value| {
++                            value
++                                .as_exception()
++                                .map_or_else(|| "a job failed".to_string(), describe_exception)
++                        },
++                    )
++                });
++                return Err(fail(message));
+             }
+         }
+         if setup.cancel.load(Ordering::Relaxed) {
 diff --git a/rust-toolchain.toml b/rust-toolchain.toml
 index 7e773e2..34ab68b 100644
 --- a/rust-toolchain.toml
