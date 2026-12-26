@@ -17,6 +17,10 @@ A multi-platform proxy client based on the Concord core. Simple to use, open sou
 
 </div>
 
+## FlClash-HarmonyOS
+
+FlClash-HarmonyOS is the HarmonyOS NEXT edition of FlClash. It is built on FlClash and the Rust Concord core, uses the Liquid Aura dual-mode UI (light and dark), and ships as a native HarmonyOS NEXT HAP for phones and tablets. Download the latest `FlClash-*-ohos-arm64.hap` from [GitHub Releases](https://github.com/LAmireuxP/FlClash-HarmonyOS/releases/latest).
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">

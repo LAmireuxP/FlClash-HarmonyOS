@@ -17,6 +17,10 @@
 
 </div>
 
+## FlClash-HarmonyOS 鸿蒙版
+
+FlClash-HarmonyOS 是 FlClash 的鸿蒙版，基于 FlClash 与 Rust Concord 内核，采用液态光感双模式 UI（浅色/深色），以原生 HAP 形式支持 HarmonyOS NEXT 手机与平板。请从 [GitHub Releases](https://github.com/LAmireuxP/FlClash-HarmonyOS/releases/latest) 下载最新的 `FlClash-*-ohos-arm64.hap`。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
