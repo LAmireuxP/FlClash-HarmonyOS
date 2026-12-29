@@ -5,6 +5,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -392,7 +393,9 @@ class _UsageMeter extends StatelessWidget {
               active: usage.share >= _nearlyUsedShare
                   ? DashboardColors.of(context).warn
                   : context.colorScheme.primary,
-              track: DashboardColors.of(context).tone2,
+              track: context.isLiquid
+                  ? context.colorScheme.onSurface.withValues(alpha: 0.10)
+                  : DashboardColors.of(context).tone2,
             ),
           ),
         ),
@@ -425,6 +428,9 @@ class _WavyProgressPainter extends CustomPainter {
     final mid = size.height / 2;
     const start = _stroke / 2;
     final end = size.width - _stroke / 2;
+    if (size.isEmpty || end <= start) {
+      return;
+    }
     final split = start + (end - start) * value;
     final paint = Paint()
       ..strokeWidth = _stroke
@@ -441,7 +447,7 @@ class _WavyProgressPainter extends CustomPainter {
       canvas.drawPath(wave, paint..color = active);
     }
     final trackStart = value > 0 ? split + _gap + _stroke : start;
-    if (trackStart < end - _stop) {
+    if (trackStart < end - _stop - _gap) {
       canvas.drawLine(
         Offset(trackStart, mid),
         Offset(end - _stop - _gap, mid),

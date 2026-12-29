@@ -31,6 +31,7 @@ export 'lock.dart';
 export 'mixin.dart';
 export 'network.dart';
 export 'num.dart';
+export 'ohos_haptic.dart';
 export 'package.dart';
 export 'path.dart';
 export 'picker.dart';

@@ -7,6 +7,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +22,8 @@ class AndroidManager extends ConsumerStatefulWidget {
 
 class _AndroidContainerState extends ConsumerState<AndroidManager>
     with ServiceListener {
+  final Set<Completer<bool>> _initWaiters = {};
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +64,11 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
         },
         fireImmediately: true,
       );
+      ref.listenManual(currentBrightnessProvider, (prev, next) {
+        if (prev != next) {
+          unawaited(app?.setSystemBarStyle(isDark: next == Brightness.dark));
+        }
+      }, fireImmediately: true);
     }
     ref.listenManual(
       appSettingProvider.select((state) => state.trafficStatistics),
@@ -70,6 +78,69 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     ref.read(setupActionProvider.notifier).observeService();
     service?.addListener(this);
     app?.onPackagesChanged = _reloadPackages;
+    if (system.isOhos) {
+      app?.onShortcutAction = _handleShortcutAction;
+      unawaited(_consumePendingShortcut());
+    }
+  }
+
+  Future<void> _consumePendingShortcut() async {
+    final action = await app?.takePendingShortcut();
+    if (action != null && mounted) {
+      await _handleShortcutAction(action);
+    }
+  }
+
+  Future<bool> _waitForInitReady() async {
+    if (ref.read(initProvider)) {
+      return true;
+    }
+    final completer = Completer<bool>();
+    _initWaiters.add(completer);
+    final timer = Timer(const Duration(seconds: 15), () {
+      if (!completer.isCompleted) {
+        completer.complete(false);
+      }
+    });
+    final sub = ref.listenManual(initProvider, (_, next) {
+      if (next && !completer.isCompleted) {
+        completer.complete(true);
+      }
+    });
+    try {
+      if (ref.read(initProvider) && !completer.isCompleted) {
+        completer.complete(true);
+      }
+      return await completer.future;
+    } finally {
+      timer.cancel();
+      sub.close();
+      _initWaiters.remove(completer);
+    }
+  }
+
+  Future<void> _handleShortcutAction(String action) async {
+    if (!mounted) {
+      return;
+    }
+    final setupAction = ref.read(setupActionProvider.notifier);
+    switch (action) {
+      case 'toggle_vpn':
+        if (!await _waitForInitReady() || !mounted) {
+          return;
+        }
+        final running = ref.read(isStartProvider);
+        await globalState.safeRun(() => setupAction.setRunning(!running));
+      case 'mode_rule':
+        setupAction.changeMode(Mode.rule);
+        unawaited(app?.tip(currentAppLocalizations.rule));
+      case 'mode_global':
+        setupAction.changeMode(Mode.global);
+        unawaited(app?.tip(currentAppLocalizations.global));
+      case 'mode_direct':
+        setupAction.changeMode(Mode.direct);
+        unawaited(app?.tip(currentAppLocalizations.direct));
+    }
   }
 
   void _syncServiceState(SharedState state) {
@@ -113,9 +184,18 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
 
   @override
   void dispose() {
+    for (final waiter in _initWaiters.toList()) {
+      if (!waiter.isCompleted) {
+        waiter.complete(false);
+      }
+    }
+    _initWaiters.clear();
     debouncer.cancel(FunctionTag.reloadPackages);
     if (app?.onPackagesChanged == _reloadPackages) {
       app?.onPackagesChanged = null;
+    }
+    if (app?.onShortcutAction == _handleShortcutAction) {
+      app?.onShortcutAction = null;
     }
     service?.removeListener(this);
     super.dispose();

@@ -2,6 +2,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -31,11 +32,14 @@ Future<void> showProxiesSheet(BuildContext context, {String? groupName}) async {
   final query = queryProvider(QueryTag.proxies);
   final pageQuery = container.read(query);
   container.read(query.notifier).value = '';
-  await showNestedSheet<void>(
-    context,
-    builder: (_) => const ProxiesView(picker: true),
-  );
-  container.read(query.notifier).value = pageQuery;
+  try {
+    await showNestedSheet<void>(
+      context,
+      builder: (_) => const ProxiesView(picker: true),
+    );
+  } finally {
+    container.read(query.notifier).value = pageQuery;
+  }
 }
 
 /// Drawn in the proportions of the proxies page's group header, always
@@ -388,7 +392,9 @@ class _IconStack extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: ShapeDecoration(
-                  color: DashboardColors.of(context).tone,
+                  color: context.isLiquid
+                      ? const Color(0x00000000)
+                      : DashboardColors.of(context).tone,
                   shape: AppShape.all(DashboardCorner.badge).copyWith(
                     side: BorderSide(
                       color: ring,

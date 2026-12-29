@@ -4357,6 +4357,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mitmTrustNotInstalled => 'No instalado';
 
   @override
+  String get mitmTrustManual => 'Añadido a mano';
+
+  @override
+  String get mitmCertificateOhosTip =>
+      'Toca Instalar certificado para abrir el instalador de certificados de HarmonyOS, o impórtalo manualmente en Ajustes › Privacidad y seguridad › Gestión de certificados. Si no se detecta automáticamente, activa «Descifrar sin confianza local».';
+
+  @override
   String get mitmTrustChecking => 'Comprobando…';
 
   @override
@@ -5482,4 +5489,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get interfaceStyleLiquid => 'Aura líquida';
+
+  @override
+  String get shareLink => 'Compartir enlace';
+
+  @override
+  String get shareFile => 'Compartir archivo';
+
+  @override
+  String get shareCertificate => 'Compartir certificado';
+
+  @override
+  String get systemVpnSettings => 'Ajustes de VPN del sistema';
+
+  @override
+  String get batteryOptimizationSettings =>
+      'Ajustes de optimización de batería';
 }

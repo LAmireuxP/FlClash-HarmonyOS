@@ -1269,6 +1269,8 @@
   "mitmTrustReady": "Approuvé",
   "mitmTrustUntrusted": "Pas entièrement approuvé",
   "mitmTrustNotInstalled": "Non installé",
+  "mitmTrustManual": "Ajouté à la main",
+  "mitmCertificateOhosTip": "Touchez Installer le certificat pour ouvrir l’installateur de certificats HarmonyOS, ou importez-le manuellement dans Réglages › Confidentialité et sécurité › Gestion des certificats. Si l’approbation n’est pas détectée automatiquement, activez « Déchiffrer sans confiance locale ».",
   "mitmTrustChecking": "Vérification…",
   "mitmCertificateAndroidReadyTip": "Seules les applications qui font confiance aux certificats utilisateur, surtout les navigateurs, sont déchiffrées.",
   "mitmAndroidRootDesc": "Sans root, seules les applications qui font confiance aux certificats utilisateur sont déchiffrées.",
@@ -1567,5 +1569,10 @@
   "mitmTrustNotGenerated": "Non généré",
   "interfaceStyle": "Style d’interface",
   "interfaceStyleClassic": "Classique",
-  "interfaceStyleLiquid": "Aura liquide"
+  "interfaceStyleLiquid": "Aura liquide",
+  "shareLink": "Partager le lien",
+  "shareFile": "Partager le fichier",
+  "shareCertificate": "Partager le certificat",
+  "systemVpnSettings": "Paramètres VPN système",
+  "batteryOptimizationSettings": "Optimisation de la batterie"
 }

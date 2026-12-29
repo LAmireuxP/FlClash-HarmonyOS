@@ -21,7 +21,12 @@ Future<String?> saveFileInitialDirectory({
 
 class Picker {
   Future<PlatformFile?> pickerFile() async {
-    return FilePicker.pickFile(initialDirectory: await appPath.downloadDirPath);
+    return FilePicker.pickFile(
+      initialDirectory: await saveFileInitialDirectory(
+        isOhos: system.isOhos,
+        downloadDirPath: () => appPath.downloadDirPath,
+      ),
+    );
   }
 
   Future<Uri?> saveFile(String fileName, Uint8List bytes) async {

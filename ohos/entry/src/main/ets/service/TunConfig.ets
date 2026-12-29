@@ -382,7 +382,12 @@ export function buildVpnConfig(options: VpnOptions, bundleName: string): VpnConf
       // trust only this app and let every other app bypass the VPN silently.
       // Leaving trustedApplications unset keeps the tunnel over all apps.
     } else {
-      config.blockedApplications = access.rejectList.filter((name: string): boolean => name !== bundleName);
+      const blocked = access.rejectList.filter((name: string): boolean => {
+        return name.length > 0 && name !== bundleName;
+      });
+      if (blocked.length > 0) {
+        config.blockedApplications = blocked;
+      }
     }
   }
   return { config: config, addresses: tun };

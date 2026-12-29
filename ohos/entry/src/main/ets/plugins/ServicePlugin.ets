@@ -10,7 +10,6 @@ import {
   MethodResult,
   StreamHandler,
 } from '@ohos/flutter_ohos';
-import { util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { BridgeCallbacks, ExtensionBridge } from './ExtensionBridge';
 import {
@@ -80,7 +79,6 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
   private observations: EventChannel | undefined = undefined;
   private observerId: number | null = null;
   private observerSink: EventSink | null = null;
-  private seen: number = 0;
   private notifications: NotificationManager;
   private background: boolean = false;
 
@@ -177,9 +175,13 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
   }
 
   private handleObservation(snapshot: string): void {
+    let seen = 0;
     try {
       const parsed = JSON.parse(snapshot) as Record<string, Object>;
       this.updateBackground(parsed['wanted'] === true);
+      if (typeof parsed['seen'] === 'number') {
+        seen = parsed['seen'] as number;
+      }
     } catch (_error) {
     }
     const sink = this.observerSink;
@@ -189,7 +191,7 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     }
     const payload = new Map<string, Object>();
     payload.set('listener', id);
-    payload.set('seen', this.seen);
+    payload.set('seen', seen);
     payload.set('snapshot', snapshot);
     sink.success(payload);
   }
@@ -215,8 +217,7 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     if (channel === undefined) {
       return;
     }
-    const encoded = new util.Base64Helper().encodeToStringSync(bytes);
-    channel.invokeMethod('frame', encoded);
+    channel.invokeMethod('frame', bytes);
   }
 
   private pushFrameClosed(): void {
@@ -234,19 +235,12 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
         break;
       case 'send': {
         const record = recordOfArgs(call.args);
-        const encoded = record['frame'];
-        if (typeof encoded !== 'string') {
-          result.error('INVALID_ARGUMENT', 'The frame must be base64 text', null);
+        const frame = record['frame'];
+        if (!(frame instanceof Uint8Array)) {
+          result.error('INVALID_ARGUMENT', 'The frame must be a byte array', null);
           return;
         }
-        let bytes: Uint8Array;
-        try {
-          bytes = new util.Base64Helper().decodeSync(encoded as string);
-        } catch (error) {
-          result.error('INVALID_ARGUMENT', `The frame is not valid base64: ${errorMessage(error as Error)}`, null);
-          return;
-        }
-        this.bridge.sendFrame(bytes).then((): void => {
+        this.bridge.sendFrame(frame as Uint8Array).then((): void => {
           result.success(true);
         }).catch((error: Error): void => {
           result.error('FRAME_SEND', errorMessage(error), null);
@@ -338,10 +332,6 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
       return;
     }
     const record = recordOfArgs(call.args);
-    const revision = typeof record['revision'] === 'number' ? record['revision'] as number : 0;
-    if (revision > this.seen) {
-      this.seen = revision;
-    }
     const takes = method === 'take' || method === 'rollback' || method === 'pause' || method === 'resume' || method === 'restart' || method === 'stop';
     const claim = method === 'claim';
     if (!takes && !claim && method !== 'start' && method !== 'cancel' && method !== 'restore') {

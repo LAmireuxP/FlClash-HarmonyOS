@@ -31,6 +31,30 @@
     {
       "name": "permission_reason_get_network_info",
       "value": "Check the current network status"
+    },
+    {
+      "name": "permission_reason_access_cert_manager",
+      "value": "Install and query the user CA certificate used for MITM proxying"
+    },
+    {
+      "name": "permission_reason_vibrate",
+      "value": "Provide haptic feedback for actions"
+    },
+    {
+      "name": "shortcut_toggle_vpn",
+      "value": "开启/断开代理"
+    },
+    {
+      "name": "shortcut_mode_rule",
+      "value": "规则模式"
+    },
+    {
+      "name": "shortcut_mode_global",
+      "value": "全局模式"
+    },
+    {
+      "name": "shortcut_mode_direct",
+      "value": "直连模式"
     }
   ]
 }

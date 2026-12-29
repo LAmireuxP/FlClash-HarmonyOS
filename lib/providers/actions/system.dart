@@ -41,6 +41,33 @@ class SystemAction extends _$SystemAction {
     return app?.openCertificateSettings(userCredentials: userCredentials);
   }
 
+  Future<bool> openSystemSettings(String target) async {
+    return await app?.openSystemSettings(target) ?? false;
+  }
+
+  Future<String?> scanQrCode() async {
+    return app?.scanQrCode();
+  }
+
+  Future<bool> shareText({
+    required String text,
+    String? title,
+    String? description,
+    bool isUrl = false,
+  }) async {
+    return await app?.shareText(
+          text: text,
+          title: title,
+          description: description,
+          isUrl: isUrl,
+        ) ??
+        false;
+  }
+
+  Future<bool> shareFile({required String path, String? title}) async {
+    return await app?.shareFile(path: path, title: title) ?? false;
+  }
+
   Future<void> handleExit([bool needSave = true]) {
     ref.read(runClockProvider.notifier).endFeedForExit();
     final coordinator = _exitCoordinator ??= SystemExitCoordinator(

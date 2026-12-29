@@ -3,8 +3,12 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/ui.dart' show ColorScheme, ThemeData, ThemeMode;
 import 'package:fl_clash/views/proxies/card.dart';
+import 'package:fl_clash/views/proxies/common.dart';
 import 'package:fl_clash/views/proxies/list.dart';
+import 'package:fl_clash/views/proxies/unfold.dart';
 import 'package:fl_clash/views/views.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +24,8 @@ void main() {
     WidgetTester tester, {
     bool ready = false,
     int precedingGroups = 0,
+    bool liquid = false,
+    ThemeMode themeMode = ThemeMode.system,
   }) async {
     tester.view.physicalSize = const Size(500, 1000);
     tester.view.devicePixelRatio = 1;
@@ -69,7 +75,19 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(child: ProxiesView()),
+        child: TestApp(
+          themeMode: themeMode,
+          darkTheme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF2196F3),
+              brightness: Brightness.dark,
+            ),
+          ),
+          child: InterfaceStyleScope(
+            liquid: liquid,
+            child: const ProxiesView(),
+          ),
+        ),
       ),
     );
     return container;
@@ -310,6 +328,61 @@ void main() {
     await tester.pump();
     expect(tester.getRect(find.text('G0')), first);
     expect(position.maxScrollExtent, extent);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('liquid mode merges the expanded header and body without '
+      'sticky decal artifacts and frosts the pinned header on scroll', (
+    tester,
+  ) async {
+    await pumpExpanded(
+      tester,
+      ready: true,
+      liquid: true,
+      themeMode: ThemeMode.dark,
+    );
+    await tester.pumpAndSettle();
+
+    final headerFinder = find.byType(ListHeader);
+    expect(headerFinder, findsOneWidget);
+    final header = tester.widget<ListHeader>(headerFinder);
+    expect(header.floating, 0);
+    expect(header.unfolded, isTrue);
+
+    final unfold = tester.widget<UnfoldSliver>(find.byType(UnfoldSliver));
+    expect(unfold.reach, 0);
+    expect(unfold.clipOverlap, listHeaderHeight / 2);
+
+    // At rest, proxyStickyDecals emits nothing so the pinned Stack only holds
+    // the header itself (no square decal overlay) and no blur is active yet.
+    final pinnedHeaderStack = find.ancestor(
+      of: headerFinder,
+      matching: find.byType(Stack),
+    );
+    expect(
+      tester.widget<Stack>(pinnedHeaderStack.first).children,
+      hasLength(1),
+    );
+    expect(
+      find.descendant(of: headerFinder, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+
+    final contentTop = tester.element(headerFinder).contentTopPadding;
+    await tester.drag(find.byType(ProxyCard).first, const Offset(0, -300));
+    await tester.pump();
+
+    expect(tester.getRect(headerFinder).top, contentTop);
+    final scrolledHeader = tester.widget<ListHeader>(headerFinder);
+    expect(scrolledHeader.floating, greaterThan(0.5));
+    expect(
+      find.descendant(of: headerFinder, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<Stack>(pinnedHeaderStack.first).children,
+      hasLength(1),
+    );
     expect(tester.takeException(), isNull);
   });
 }

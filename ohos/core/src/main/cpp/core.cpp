@@ -47,6 +47,12 @@ static void FreeDeliverMessage(DeliverMessage *message) {
     delete message;
 }
 
+static void FinalizeDeliverBuffer(napi_env env, void *data, void *hint) {
+    (void)env;
+    (void)hint;
+    free(data);
+}
+
 static void DeliverCallJs(napi_env env, napi_value js_callback, void *context, void *data) {
     (void)context;
     DeliverMessage *message = static_cast<DeliverMessage *>(data);
@@ -60,14 +66,22 @@ static void DeliverCallJs(napi_env env, napi_value js_callback, void *context, v
         napi_call_function(env, receiver, js_callback, 0, nullptr, nullptr);
         return;
     }
-    void *buffer = nullptr;
+    const size_t length = message->len;
     napi_value arraybuffer = nullptr;
-    if (napi_create_arraybuffer(env, message->len, &buffer, &arraybuffer) == napi_ok) {
-        if (message->len > 0) {
-            memcpy(buffer, message->data, message->len);
+    napi_status status = napi_ok;
+    if (length > 0) {
+        status = napi_create_external_arraybuffer(env, message->data, length, FinalizeDeliverBuffer, nullptr, &arraybuffer);
+        if (status == napi_ok) {
+            message->data = nullptr;
+            message->len = 0;
         }
+    } else {
+        void *buffer = nullptr;
+        status = napi_create_arraybuffer(env, 0, &buffer, &arraybuffer);
+    }
+    if (status == napi_ok) {
         napi_value array = nullptr;
-        if (napi_create_typedarray(env, napi_uint8_array, message->len, arraybuffer, 0, &array) == napi_ok) {
+        if (napi_create_typedarray(env, napi_uint8_array, length, arraybuffer, 0, &array) == napi_ok) {
             napi_value args[1] = {array};
             napi_value receiver = nullptr;
             napi_get_undefined(env, &receiver);
@@ -211,17 +225,18 @@ static bool ProtectCallback(void *context, int32_t fd) {
         g_bridge.calls.erase(pending->id);
         return false;
     }
-    bool finished = false;
+    bool ok = false;
     {
         std::unique_lock<std::mutex> lock(pending->mutex);
-        finished = pending->doorbell.wait_for(lock, std::chrono::milliseconds(3000),
-                                              [&pending] { return pending->done; });
+        const bool finished = pending->doorbell.wait_for(lock, std::chrono::milliseconds(3000),
+                                                          [&pending] { return pending->done; });
+        ok = finished && pending->result;
     }
     {
         std::lock_guard<std::mutex> lock(g_bridge.mutex);
         g_bridge.calls.erase(pending->id);
     }
-    return finished && pending->result;
+    return ok;
 }
 
 static napi_value Start(napi_env env, napi_callback_info info) {
@@ -339,8 +354,14 @@ static napi_value OpenSession(napi_env env, napi_callback_info info) {
         if (type == napi_function) {
             napi_value releaseName = nullptr;
             napi_create_string_utf8(env, "release", NAPI_AUTO_LENGTH, &releaseName);
-            napi_create_threadsafe_function(env, argv[1], nullptr, releaseName, 0, 1, nullptr, nullptr, nullptr,
-                                            ReleaseCallJs, &context->release);
+            if (napi_create_threadsafe_function(env, argv[1], nullptr, releaseName, 0, 1, nullptr, nullptr, nullptr,
+                                                ReleaseCallJs, &context->release) != napi_ok) {
+                context->release = nullptr;
+                DropSessionContext(context);
+                napi_value result = nullptr;
+                napi_create_int32(env, 0, &result);
+                return result;
+            }
         }
     }
     uint64_t session = concord_open_callback(ServerDeliver, context, ServerRelease);

@@ -116,7 +116,12 @@ export default class VpnExtAbility extends VpnExtensionAbility {
   }
 
   onMemoryLevel(level: AbilityConstant.MemoryLevel): void {
-    if (level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_CRITICAL) {
+    if (level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_MODERATE) {
+      this.machine?.coreOperations().setPressure(1);
+    } else if (level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_LOW) {
+      this.machine?.coreOperations().setPressure(2);
+    } else if (level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_CRITICAL) {
+      this.machine?.coreOperations().setPressure(3);
       this.machine?.coreOperations().forceGC();
     }
   }
@@ -131,6 +136,9 @@ export default class VpnExtAbility extends VpnExtensionAbility {
       return;
     }
     this.sendTail = this.sendTail.then((): Promise<void> => {
+      if (this.callback !== callback) {
+        return Promise.resolve();
+      }
       return this.sender.sendText(callback, CallbackCode.TEXT, JSON.stringify(message), null)
         .then((): void => {})
         .catch((error: Error): void => {
@@ -146,6 +154,9 @@ export default class VpnExtAbility extends VpnExtensionAbility {
     }
     const copy = new Uint8Array(bytes);
     this.sendTail = this.sendTail.then((): Promise<void> => {
+      if (this.callback !== callback) {
+        return Promise.resolve();
+      }
       return this.sender.sendBytes(callback, CallbackCode.FRAME, copy, null)
         .then((): void => {})
         .catch((error: Error): void => {
@@ -251,7 +262,7 @@ export default class VpnExtAbility extends VpnExtensionAbility {
         machine.refresh();
         return null;
       case 'claim':
-        return machine.claim(this.numberArg(args, 'revision'));
+        return await machine.claim(this.numberArg(args, 'revision'));
       case 'take':
         return machine.take(this.numberArg(args, 'revision'));
       case 'start':
@@ -261,11 +272,14 @@ export default class VpnExtAbility extends VpnExtensionAbility {
         await machine.cancelCommand(this.numberArg(args, 'revision'));
         return null;
       case 'restore':
-        return machine.restore(this.numberArg(args, 'revision'), this.boolArg(args, 'autoRun'));
+        return await machine.restore(this.numberArg(args, 'revision'), this.boolArg(args, 'autoRun'));
       case 'stop':
-        return (await machine.stopCommand(null)) ? 0 : null;
+        return (await machine.stopCommand(null, this.numberArg(args, 'revision'))) ? 0 : null;
       case 'rollback':
-        return (await machine.stopCommand(this.numberArg(args, 'expected'))) ? 0 : null;
+        return (await machine.stopCommand(
+          this.numberArg(args, 'expected'),
+          this.numberArg(args, 'revision'),
+        )) ? 0 : null;
       case 'pause':
         return machine.pause(this.numberArg(args, 'revision'), this.nullableNumberArg(args, 'expected')) ? 0 : null;
       case 'resume':
@@ -301,7 +315,7 @@ export default class VpnExtAbility extends VpnExtensionAbility {
         machine.dropUsage(this.stringArg(args));
         return null;
       case 'clearUsage':
-        machine.clearUsage();
+        await machine.clearUsage();
         return null;
       case 'refreshTrafficNotification':
         machine.refreshTrafficNotification();

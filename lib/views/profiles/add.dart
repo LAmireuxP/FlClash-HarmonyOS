@@ -26,6 +26,22 @@ class AddProfileMenu extends ConsumerWidget {
       unawaited(profilesAction.addProfileFormQrCode());
       return;
     }
+    if (system.isOhos) {
+      final raw = await ref.read(systemActionProvider.notifier).scanQrCode();
+      if (raw == null) {
+        return;
+      }
+      final url = profileUrlFromQrCodes([raw]);
+      if (url == null) {
+        dialogs.showBanner(
+          currentAppLocalizations.invalidProfileQrcode,
+          level: BannerLevel.error,
+        );
+        return;
+      }
+      unawaited(profilesAction.addProfileFromLink(url));
+      return;
+    }
     final url = await BaseNavigator.push(context, const ScanPage());
     if (url == null) {
       return;

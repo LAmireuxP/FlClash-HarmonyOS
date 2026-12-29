@@ -104,10 +104,6 @@ export class VpnOptions {
       'congestionController': this.congestionController,
     };
   }
-
-  sameAs(other: VpnOptions): boolean {
-    return JSON.stringify(this.toJson()) === JSON.stringify(other.toJson());
-  }
 }
 
 export class SharedState {
@@ -178,26 +174,6 @@ export class RunId {
   toJson(): Record<string, Object> {
     return { 'generation': this.generation, 'serial': this.serial };
   }
-}
-
-export class SetupParams {
-  'test-url': string = '';
-  'selected-map': Record<string, string> = {};
-
-  constructor() {}
-}
-
-export class State {
-  startTip: string = 'Starting VPN...';
-  stopTip: string = 'Stopping VPN...';
-  crashlytics: boolean = true;
-  currentProfileName: string = 'FlClash';
-  stopText: string = 'Stop';
-  onlyStatisticsProxy: boolean = false;
-  vpnOptions: VpnOptions | null = null;
-  setupParams: SetupParams | null = null;
-
-  constructor() {}
 }
 
 export function boolOf(value: Object | null | undefined, fallback: boolean): boolean {

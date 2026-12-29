@@ -192,7 +192,7 @@ class LiveStatusDeckCard extends ConsumerWidget {
             onPressed: action.onPressed,
             style: _buttonStyle(action.background, action.foreground),
             child: AnimatedSwitcher(
-              duration: liveStatusLabelFade,
+              duration: context.motionDuration(liveStatusLabelFade),
               child: Text(action.label, key: ValueKey(action.label)),
             ),
           );

@@ -187,7 +187,9 @@ class ApplicationState extends ConsumerState<Application> {
           minTextScale: minTextScale,
           maxTextScale: maxTextScale,
           liquidGlass: liquidGlassQualityOf(themeProps.liquidGlass),
-          emojiFont: (family: FontFamily.twEmoji.value, pattern: emojiPattern),
+          emojiFont: system.isOhos
+              ? null
+              : (family: FontFamily.twEmoji.value, pattern: emojiPattern),
           stackedBanners: !ref.watch(isMobileViewProvider),
           bannerTopInset: ref.watch(overlayTopOffsetProvider),
           remoteFocus: system.isTV,

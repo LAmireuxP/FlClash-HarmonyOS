@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/common.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -183,11 +185,16 @@ class _GroupTabsState extends State<GroupTabs> {
   @override
   Widget build(BuildContext context) {
     final extents = _extents = _TabExtents.of(context, widget.groups, _extents);
+    final liquid = context.isLiquid;
+    final color = Theme.of(context).scaffoldBackgroundColor;
+    final textDirection = Directionality.of(context);
+    final isLtr = textDirection == TextDirection.ltr;
     return SizedBox(
       height: TonalButtonSize.section.button,
       child: ValueListenableBuilder(
         valueListenable: _hasMore,
         builder: (_, hasMore, moreButton) {
+          final tabs = _buildTabs(extents, hasMore);
           return Row(
             children: [
               Expanded(
@@ -197,16 +204,45 @@ class _GroupTabsState extends State<GroupTabs> {
                   child: NotificationListener<ScrollUpdateNotification>(
                     onNotification: (notification) =>
                         _handleMetrics(notification.metrics),
-                    child: CustomPaint(
-                      foregroundPainter: _EdgeFadePainter(
-                        // Overlays tabs, so it must match the backdrop behind.
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        fade: _fade,
-                        extent: _fadeExtent,
-                        textDirection: Directionality.of(context),
-                      ),
-                      child: _buildTabs(extents, hasMore),
-                    ),
+                    child: liquid
+                        ? ValueListenableBuilder<double>(
+                            valueListenable: _fade,
+                            builder: (context, fade, child) => ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (bounds) {
+                                final width = bounds.width;
+                                final alpha = fade.clamp(0.0, 1.0);
+                                final stop = width > 0
+                                    ? 1 - min(_fadeExtent, width) / width
+                                    : 1.0;
+                                return LinearGradient(
+                                  begin: isLtr
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
+                                  end: isLtr
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  colors: [
+                                    const Color(0xFFFFFFFF),
+                                    const Color(0xFFFFFFFF),
+                                    Color.fromRGBO(255, 255, 255, 1 - alpha),
+                                  ],
+                                  stops: [0, stop, 1],
+                                ).createShader(bounds);
+                              },
+                              child: child,
+                            ),
+                            child: tabs,
+                          )
+                        : CustomPaint(
+                            foregroundPainter: _EdgeFadePainter(
+                              color: color,
+                              fade: _fade,
+                              extent: _fadeExtent,
+                              textDirection: textDirection,
+                            ),
+                            child: tabs,
+                          ),
                   ),
                 ),
               ),
@@ -411,11 +447,12 @@ class _GroupTabState extends State<_GroupTab> {
   Widget build(BuildContext context) {
     final selected = _isSelected;
     final colorScheme = context.colorScheme;
-    return Card(
+    final card = Card(
       isSelected: selected,
       fillsSelection: true,
       shape: AppShape.full,
       padding: const EdgeInsets.symmetric(horizontal: _tabPadding),
+      fill: context.isLiquid && !selected ? const Color(0x00000000) : null,
       onPressed: widget.onPressed,
       child: AnimatedDefaultTextStyle(
         duration: midDuration,
@@ -432,6 +469,14 @@ class _GroupTabState extends State<_GroupTab> {
           overflow: TextOverflow.ellipsis,
         ),
       ),
+    );
+    if (!context.isLiquid || selected) {
+      return card;
+    }
+    return AuraMaterial(
+      shape: AppShape.full,
+      tone: AuraTone.block,
+      child: card,
     );
   }
 }

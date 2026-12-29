@@ -14,6 +14,7 @@ class UnfoldSliver extends SingleChildRenderObjectWidget {
     required this.motion,
     required this.unfoldingExtent,
     required this.reach,
+    this.clipOverlap = 0,
     required this.decoration,
     required Widget sliver,
   }) : super(child: sliver);
@@ -21,6 +22,9 @@ class UnfoldSliver extends SingleChildRenderObjectWidget {
   final Animation<double> motion;
   final double unfoldingExtent;
   final double reach;
+
+  /// Clips scrolled content at `constraints.overlap - clipOverlap` under a frosted header.
+  final double clipOverlap;
   final Decoration decoration;
 
   @override
@@ -29,6 +33,7 @@ class UnfoldSliver extends SingleChildRenderObjectWidget {
         motion: motion,
         unfoldingExtent: unfoldingExtent,
         reach: reach,
+        clipOverlap: clipOverlap,
         decoration: decoration,
         configuration: createLocalImageConfiguration(context),
       );
@@ -42,6 +47,7 @@ class UnfoldSliver extends SingleChildRenderObjectWidget {
       ..motion = motion
       ..unfoldingExtent = unfoldingExtent
       ..reach = reach
+      ..clipOverlap = clipOverlap
       ..decoration = decoration
       ..configuration = createLocalImageConfiguration(context);
   }
@@ -52,11 +58,13 @@ class RenderUnfoldSliver extends RenderProxySliver {
     required Animation<double> motion,
     required double unfoldingExtent,
     required double reach,
+    required double clipOverlap,
     required Decoration decoration,
     required ImageConfiguration configuration,
   }) : _motion = motion,
        _unfoldingExtent = unfoldingExtent,
        _reach = reach,
+       _clipOverlap = clipOverlap,
        _decoration = decoration,
        _configuration = configuration;
 
@@ -93,6 +101,15 @@ class RenderUnfoldSliver extends RenderProxySliver {
       return;
     }
     _reach = value;
+    markNeedsPaint();
+  }
+
+  double _clipOverlap;
+  set clipOverlap(double value) {
+    if (value == _clipOverlap) {
+      return;
+    }
+    _clipOverlap = value;
     markNeedsPaint();
   }
 
@@ -204,13 +221,38 @@ class RenderUnfoldSliver extends RenderProxySliver {
     final top = offset.translate(0, -constraints.scrollOffset);
     final width = constraints.crossAxisExtent;
     if (_motion.isCompleted) {
-      _clipLayer.layer = null;
-      painter.paint(
-        context.canvas,
-        top,
-        _configuration.copyWith(size: Size(width, geometry!.scrollExtent)),
+      final clipTop = _clipOverlap > 0
+          ? max(0.0, constraints.overlap - _clipOverlap)
+          : 0.0;
+      if (clipTop <= 0) {
+        _clipLayer.layer = null;
+        painter.paint(
+          context.canvas,
+          top,
+          _configuration.copyWith(size: Size(width, geometry!.scrollExtent)),
+        );
+        context.paintChild(child, offset);
+        return;
+      }
+      final visibleHeight = geometry!.paintExtent - clipTop;
+      if (visibleHeight <= 0) {
+        _clipLayer.layer = null;
+        return;
+      }
+      _clipLayer.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        Rect.fromLTWH(-1, clipTop, width + 2, visibleHeight + 1),
+        (context, offset) {
+          painter.paint(
+            context.canvas,
+            offset.translate(0, -constraints.scrollOffset),
+            _configuration.copyWith(size: Size(width, geometry!.scrollExtent)),
+          );
+          context.paintChild(child, offset);
+        },
+        oldLayer: _clipLayer.layer,
       );
-      context.paintChild(child, offset);
       return;
     }
     final shown = _shown;

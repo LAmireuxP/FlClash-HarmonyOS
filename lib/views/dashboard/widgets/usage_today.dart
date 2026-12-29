@@ -168,11 +168,22 @@ class _Recent extends ConsumerStatefulWidget {
 }
 
 class _RecentState extends ConsumerState<_Recent> {
+  var _datesReady = false;
+
   @override
   void initState() {
     super.initState();
     // No design library is imported to load these.
-    unawaited(initializeDateFormatting());
+    unawaited(_loadDates());
+  }
+
+  Future<void> _loadDates() async {
+    try {
+      await initializeDateFormatting();
+      if (mounted) {
+        setState(() => _datesReady = true);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -203,7 +214,7 @@ class _RecentState extends ConsumerState<_Recent> {
       spacing: 16,
       children: [
         Expanded(child: _MobileTotal(sum: today)),
-        _Bars(recent: recent),
+        _Bars(recent: recent, datesReady: _datesReady),
       ],
     );
   }
@@ -347,20 +358,31 @@ class _CellBars extends StatelessWidget {
 }
 
 class _Bars extends StatelessWidget {
-  const _Bars({required this.recent});
+  const _Bars({required this.recent, required this.datesReady});
 
   static const _width = 12.0;
   static const _spacing = 6.0;
   static const _labelGap = 5.0;
+  static const _weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   final UsageRecent recent;
+  final bool datesReady;
 
   @override
   Widget build(BuildContext context) {
     final (:today, :days) = recent;
     final peak = days.fold(0, (value, day) => math.max(value, day.total));
     final locale = Localizations.localeOf(context).toString();
-    final weekday = DateFormat('ccccc', locale);
+    final weekday = datesReady ? DateFormat('ccccc', locale) : null;
+    String weekdayOf(int index) {
+      final date = DateTime(
+        today.year,
+        today.month,
+        today.day - (days.length - 1 - index),
+      );
+      return weekday?.format(date) ?? _weekdays[date.weekday - 1];
+    }
+
     final scale = DashboardDensityScope.scaleOf(context);
     final colorScheme = context.colorScheme;
     final direct = DashboardColors.of(context).series2;
@@ -412,16 +434,7 @@ class _Bars extends StatelessWidget {
                                       emphasized: true,
                                     ),
                                   )
-                                : Text(
-                                    weekday.format(
-                                      DateTime(
-                                        today.year,
-                                        today.month,
-                                        today.day - (days.length - 1 - index),
-                                      ),
-                                    ),
-                                    style: style,
-                                  ),
+                                : Text(weekdayOf(index), style: style),
                           ),
                         ),
                       ),

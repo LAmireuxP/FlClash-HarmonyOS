@@ -74,6 +74,7 @@ export class ExtensionBridge {
   private nextId: number = 0;
   private callbackStub: AppCallbackStub | null = null;
   private frameTail: Promise<void> = Promise.resolve();
+  private closed: boolean = false;
 
   constructor(context: common.UIAbilityContext, bundleName: string, callbacks: BridgeCallbacks) {
     this.context = context;
@@ -86,6 +87,9 @@ export class ExtensionBridge {
   }
 
   private connect(): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error('the service bridge is closed'));
+    }
     if (this.remote !== null) {
       return Promise.resolve();
     }
@@ -120,12 +124,22 @@ export class ExtensionBridge {
   }
 
   private connectService(want: Want): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error('the service bridge is closed'));
+    }
     return new Promise<void>((resolve: () => void, reject: (error: Error) => void): void => {
       let id = -1;
       let settled = false;
       let timer = -1;
       const stub = new AppCallbackStub('FlClashCallback', this);
       this.callbackStub = stub;
+      const disconnect = (): void => {
+        if (id >= 0) {
+          this.context.disconnectServiceExtensionAbility(id).catch((error: Error): void => {
+            logWarn(`disconnectServiceExtensionAbility: ${errorMessage(error)}`);
+          });
+        }
+      };
       const settle = (error: Error | null): boolean => {
         if (settled) {
           return false;
@@ -143,39 +157,60 @@ export class ExtensionBridge {
         if (!settle(new Error('connectServiceExtensionAbility timed out'))) {
           return;
         }
-        this.callbackStub = null;
-        if (id >= 0) {
-          this.context.disconnectServiceExtensionAbility(id).catch((error: Error): void => {
-            logWarn(`disconnectServiceExtensionAbility: ${errorMessage(error)}`);
-          });
+        if (this.callbackStub === stub) {
+          this.callbackStub = null;
         }
+        this.remote = null;
+        this.connectionId = -1;
+        disconnect();
       }, CONNECT_TIMEOUT_MS);
       id = this.context.connectServiceExtensionAbility(want, {
         onConnect: (elementName: bundleManager.ElementName, remote: rpc.RemoteObject): void => {
-          if (settled) {
-            if (id >= 0) {
-              this.context.disconnectServiceExtensionAbility(id).catch((error: Error): void => {
-                logWarn(`disconnectServiceExtensionAbility: ${errorMessage(error)}`);
-              });
-            }
+          if (settled || this.closed) {
+            disconnect();
             return;
           }
-          this.connectionId = id;
-          this.remote = remote;
           this.bind(remote, stub).then((): void => {
+            if (settled || this.closed) {
+              if (this.callbackStub === stub) {
+                this.callbackStub = null;
+              }
+              disconnect();
+              return;
+            }
+            this.connectionId = id;
+            this.remote = remote;
             settle(null);
           }).catch((error: Error): void => {
+            if (settled) {
+              disconnect();
+              return;
+            }
+            if (this.callbackStub === stub) {
+              this.callbackStub = null;
+            }
             this.remote = null;
             this.connectionId = -1;
+            disconnect();
             settle(error);
           });
         },
         onDisconnect: (elementName: bundleManager.ElementName): void => {
+          if (id !== this.connectionId) {
+            return;
+          }
           this.handleDisconnect();
           settle(new Error('the service extension disconnected'));
         },
         onFailed: (code: number): void => {
+          if (settled) {
+            return;
+          }
           this.remote = null;
+          this.connectionId = -1;
+          if (this.callbackStub === stub) {
+            this.callbackStub = null;
+          }
           settle(new Error(`connectServiceExtensionAbility failed: ${code}`));
         },
       } as common.ConnectOptions);
@@ -326,6 +361,7 @@ export class ExtensionBridge {
   }
 
   async shutdown(): Promise<void> {
+    this.closed = true;
     this.rejectPending(new Error('the service bridge is closed'));
     const id = this.connectionId;
     this.connectionId = -1;

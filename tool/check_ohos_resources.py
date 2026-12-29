@@ -4,8 +4,10 @@
 Some HAP parsers (and the debug helper used on device) raise RangeError -1 on a
 zero-length value in resources.index, so an empty string must never ship.
 A string.json value such as "$string:app_name" becomes a numeric resource id
-that single-layer parsers show as "$string:50331648", so ability labels must be
-literals and the compiled table must hold no "$string:" value.
+that single-layer parsers show as "$string:50331648", so no string value may
+nest a reference and the compiled table must hold no "$string:" value.
+The bundled Mozilla CA root store must also be non-empty, and the HAP must not
+reintroduce a blocked VPN/background permission.
 """
 
 import io
@@ -17,6 +19,14 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+CA_BUNDLE = Path("concord/assets/ca-certificates.crt")
+CA_ENTRY_SUFFIX = "resources/rawfile/flutter_assets/concord/assets/ca-certificates.crt"
+CA_MIN_BYTES = 50 * 1024
+BLOCKED_PERMISSIONS = {
+    "ohos.permission.MANAGE_VPN",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING_ON_BACKGROUND",
+}
 
 
 def check_versions() -> int:
@@ -70,14 +80,116 @@ def check_source() -> int:
                             file=sys.stderr,
                         )
                         return 1
-                    name = entry.get("name")
-                    if isinstance(name, str) and name.endswith("_label") and value.startswith("$string:"):
+                    if value.startswith("$string:"):
                         print(
-                            f"nested reference {value!r} for label {name!r} in {path.relative_to(ROOT)}",
+                            f"nested reference {value!r} for {entry.get('name')!r} in {path.relative_to(ROOT)}",
                             file=sys.stderr,
                         )
                         return 1
-    print(f"source resources: {checked} values, none empty, no nested $string: labels")
+    print(f"source resources: {checked} values, none empty, no nested $string: references")
+    return 0
+
+
+def check_source_ca() -> int:
+    path = ROOT / CA_BUNDLE
+    if not path.is_file():
+        print(f"missing CA bundle: {CA_BUNDLE}", file=sys.stderr)
+        return 1
+    size = path.stat().st_size
+    if size < CA_MIN_BYTES:
+        print(f"CA bundle {CA_BUNDLE} is {size} B, expected at least {CA_MIN_BYTES} B", file=sys.stderr)
+        return 1
+    if b"BEGIN CERTIFICATE" not in path.read_bytes():
+        print(f"CA bundle {CA_BUNDLE} holds no certificate", file=sys.stderr)
+        return 1
+    print(f"CA bundle: {size} bytes")
+    return 0
+
+
+def module_entries(hap: Path) -> list[tuple[str, bytes]]:
+    if hap.is_dir():
+        entries = []
+        for path in sorted(hap.rglob("module.json")):
+            entries.append((str(path.relative_to(hap)), path.read_bytes()))
+        return entries
+    if zipfile.is_zipfile(hap):
+        with zipfile.ZipFile(hap) as archive:
+            return [
+                (name, archive.read(name))
+                for name in archive.namelist()
+                if name == "module.json" or name.endswith("/module.json")
+            ]
+    return []
+
+
+def check_permissions(hap: Path) -> int:
+    entries = module_entries(hap)
+    if not entries:
+        print(f"{hap}: module.json is missing", file=sys.stderr)
+        return 1
+    found = 0
+    for name, payload in entries:
+        try:
+            data = json.loads(payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            print(f"{hap}: unreadable {name}: {error}", file=sys.stderr)
+            return 1
+        module = data.get("module")
+        if not isinstance(module, dict):
+            continue
+        permissions = module.get("requestPermissions")
+        if not isinstance(permissions, list):
+            continue
+        for permission in permissions:
+            if not isinstance(permission, dict):
+                continue
+            permission_name = permission.get("name")
+            if not isinstance(permission_name, str):
+                continue
+            found += 1
+            if permission_name in BLOCKED_PERMISSIONS:
+                print(f"{hap}: blocked permission {permission_name} in {name}", file=sys.stderr)
+                return 1
+    print(f"{hap}: {found} requested permissions, none blocked")
+    return 0
+
+
+def check_hap_ca(hap: Path) -> int:
+    if hap.is_dir():
+        candidates = [path for path in hap.rglob("ca-certificates.crt") if "flutter_assets" in path.parts]
+    elif zipfile.is_zipfile(hap):
+        with zipfile.ZipFile(hap) as archive:
+            candidates = [
+                name for name in archive.namelist()
+                if name.endswith(CA_ENTRY_SUFFIX) or (
+                    name.endswith("concord/assets/ca-certificates.crt") and "flutter_assets" in name
+                )
+            ]
+            if not candidates:
+                print(f"{hap}: bundled CA certificate is missing", file=sys.stderr)
+                return 1
+            size = archive.getinfo(candidates[0]).file_size
+            if size < CA_MIN_BYTES:
+                print(f"{hap}: bundled CA certificate is {size} B", file=sys.stderr)
+                return 1
+            payload = archive.read(candidates[0])
+            if b"BEGIN CERTIFICATE" not in payload:
+                print(f"{hap}: bundled CA certificate holds no certificate", file=sys.stderr)
+                return 1
+            print(f"{hap}: CA bundle {size} bytes")
+            return 0
+    else:
+        print(f"{hap}: unreadable HAP", file=sys.stderr)
+        return 1
+    if not candidates:
+        print(f"{hap}: bundled CA certificate is missing", file=sys.stderr)
+        return 1
+    path = candidates[0]
+    size = path.stat().st_size
+    if size < CA_MIN_BYTES or b"BEGIN CERTIFICATE" not in path.read_bytes():
+        print(f"{hap}: bundled CA certificate is invalid ({size} B)", file=sys.stderr)
+        return 1
+    print(f"{hap}: CA bundle {size} bytes")
     return 0
 
 
@@ -152,15 +264,25 @@ def check_index(hap: Path) -> int:
 
 
 def main() -> int:
-    targets = sys.argv[1:] or [
-        str(ROOT / "ohos/entry/build/default/outputs/default/entry-default-unsigned.hap")
-    ]
+    source_only = "--source-only" in sys.argv[1:]
+    targets = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    if not targets and not source_only:
+        targets = [
+            str(ROOT / "ohos/entry/build/default/outputs/default/entry-default-unsigned.hap")
+        ]
     if check_versions() != 0:
         return 1
     if check_source() != 0:
         return 1
+    if check_source_ca() != 0:
+        return 1
     for target in targets:
-        if check_index(Path(target)) != 0:
+        hap = Path(target)
+        if check_index(hap) != 0:
+            return 1
+        if check_hap_ca(hap) != 0:
+            return 1
+        if check_permissions(hap) != 0:
             return 1
     return 0
 

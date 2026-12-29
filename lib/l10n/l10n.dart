@@ -7728,6 +7728,18 @@ abstract class AppLocalizations {
   /// **'Not installed'**
   String get mitmTrustNotInstalled;
 
+  /// No description provided for @mitmTrustManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by hand'**
+  String get mitmTrustManual;
+
+  /// No description provided for @mitmCertificateOhosTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Install certificate to open HarmonyOS certificate installation, or import it manually in Settings › Privacy & security › Certificate management. If trust isn\'t detected automatically, turn on Decrypt without local trust.'**
+  String get mitmCertificateOhosTip;
+
   /// No description provided for @mitmTrustChecking.
   ///
   /// In en, this message translates to:
@@ -9521,6 +9533,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Liquid Aura'**
   String get interfaceStyleLiquid;
+
+  /// No description provided for @shareLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get shareLink;
+
+  /// No description provided for @shareFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Share config file'**
+  String get shareFile;
+
+  /// No description provided for @shareCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'Share certificate'**
+  String get shareCertificate;
+
+  /// No description provided for @systemVpnSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'System VPN settings'**
+  String get systemVpnSettings;
+
+  /// No description provided for @batteryOptimizationSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery optimization settings'**
+  String get batteryOptimizationSettings;
 }
 
 class _AppLocalizationsDelegate

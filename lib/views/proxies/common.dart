@@ -95,6 +95,9 @@ void scrollToMakeVisible(
   required double end,
   double padding = 24,
 }) {
+  if (!controller.hasClients) {
+    return;
+  }
   final visibleStart = pixels;
   final visibleEnd = pixels + containerHeight;
 

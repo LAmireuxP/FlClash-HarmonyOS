@@ -289,6 +289,8 @@ class _RunTimeValue extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return _CellText(getTimeText(ref.watch(runTimeProvider)));
+    return RepaintBoundary(
+      child: _CellText(getTimeText(ref.watch(runTimeProvider))),
+    );
   }
 }

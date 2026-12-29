@@ -1429,6 +1429,8 @@
   "mitmTrustReady": "Trusted",
   "mitmTrustUntrusted": "Not fully trusted",
   "mitmTrustNotInstalled": "Not installed",
+  "mitmTrustManual": "Added by hand",
+  "mitmCertificateOhosTip": "Tap Install certificate to open HarmonyOS certificate installation, or import it manually in Settings › Privacy & security › Certificate management. If trust isn't detected automatically, turn on Decrypt without local trust.",
   "mitmTrustChecking": "Checking…",
   "mitmCertificateAndroidReadyTip": "Only apps that trust user certificates, mostly browsers, are decrypted.",
   "mitmAndroidRootDesc": "Without root, only apps that trust user certificates are decrypted.",
@@ -1772,5 +1774,10 @@
   "mitmTrustNotGenerated": "Not generated",
   "interfaceStyle": "Interface style",
   "interfaceStyleClassic": "Classic",
-  "interfaceStyleLiquid": "Liquid Aura"
+  "interfaceStyleLiquid": "Liquid Aura",
+  "shareLink": "Share link",
+  "shareFile": "Share config file",
+  "shareCertificate": "Share certificate",
+  "systemVpnSettings": "System VPN settings",
+  "batteryOptimizationSettings": "Battery optimization settings"
 }

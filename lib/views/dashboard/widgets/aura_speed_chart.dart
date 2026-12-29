@@ -64,7 +64,11 @@ class _AuraSpeedChartState extends State<AuraSpeedChart>
         ? null
         : 0;
     _series = _series.updated(widget.values, widget.capacity, appended);
-    if (appended != 0 && !_reduced) {
+    final latest = widget.values.isEmpty ? 0.0 : widget.values.last;
+    if (latest <= 0) {
+      _burst = false;
+      _pulse.stop();
+    } else if (appended != 0 && !_reduced) {
       _burst = true;
       _pulse.forward(from: 0);
     }
@@ -78,19 +82,32 @@ class _AuraSpeedChartState extends State<AuraSpeedChart>
 
   @override
   Widget build(BuildContext context) {
+    final chart = _AuraChartPainter(
+      heights: _series.heights,
+      capacity: widget.capacity,
+      minScale: widget.minScale,
+      color: widget.color,
+    );
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _pulse,
-        builder: (_, _) => CustomPaint(
-          size: Size.infinite,
-          painter: _AuraChartPainter(
-            heights: _series.heights,
-            capacity: widget.capacity,
-            minScale: widget.minScale,
-            color: widget.color,
-            dot: _burst && !_reduced ? _pulse.value : 1,
-          ),
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(child: CustomPaint(painter: chart)),
+          if (_burst && !_reduced)
+            AnimatedBuilder(
+              animation: _pulse,
+              builder: (_, _) => RepaintBoundary(
+                child: CustomPaint(
+                  painter: _AuraPulsePainter(
+                    heights: chart.heights,
+                    capacity: widget.capacity,
+                    color: widget.color,
+                    dot: _pulse.value,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -152,31 +169,35 @@ class _Series {
   }
 }
 
+const _strokeWidth = 2.4;
+
 class _AuraChartPainter extends CustomPainter {
   _AuraChartPainter({
     required List<double> heights,
     required this.capacity,
     required this.minScale,
     required this.color,
-    required this.dot,
   }) : heights = _normalized(heights, minScale);
-
-  static const _strokeWidth = 2.4;
 
   final List<double> heights;
   final int capacity;
   final double minScale;
   final Color color;
-  final double dot;
 
   static List<double> _normalized(List<double> heights, double minScale) {
     final top = heights.fold(minScale, math.max);
+    if (top <= 0) {
+      return List<double>.filled(heights.length, 0);
+    }
     return [for (final height in heights) height / top];
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= _strokeWidth) {
+    if (capacity < 2 ||
+        heights.isEmpty ||
+        size.width <= 0 ||
+        size.height <= _strokeWidth) {
       return;
     }
     final step = size.width / (capacity - 1);
@@ -208,24 +229,8 @@ class _AuraChartPainter extends CustomPainter {
       ..save()
       ..clipRect(Offset.zero & size)
       ..drawPath(area, fill)
-      ..drawPath(line, stroke);
-    final tip = points.last;
-    final glow = dot == 0 ? null : (0.32 + 0.4 * dot) * color.a;
-    if (glow != null) {
-      canvas.drawCircle(
-        tip,
-        3.2 + 3.2 * dot,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: glow),
-              color.withValues(alpha: 0),
-            ],
-          ).createShader(Rect.fromCircle(center: tip, radius: 3.2 + 3.2 * dot)),
-      );
-    }
-    canvas
-      ..drawCircle(tip, 2 * dot, Paint()..color = color)
+      ..drawPath(line, stroke)
+      ..drawCircle(points.last, 2, Paint()..color = color)
       ..restore();
   }
 
@@ -233,6 +238,56 @@ class _AuraChartPainter extends CustomPainter {
   bool shouldRepaint(_AuraChartPainter oldDelegate) =>
       oldDelegate.capacity != capacity ||
       oldDelegate.minScale != minScale ||
+      oldDelegate.color != color ||
+      !listEquals(oldDelegate.heights, heights);
+}
+
+/// The tip's glow only: the curve itself stays in a separate painter, so a
+/// running pulse does not rebuild its path every frame.
+class _AuraPulsePainter extends CustomPainter {
+  const _AuraPulsePainter({
+    required this.heights,
+    required this.capacity,
+    required this.color,
+    required this.dot,
+  });
+
+  final List<double> heights;
+  final int capacity;
+  final Color color;
+  final double dot;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (dot <= 0 ||
+        capacity < 2 ||
+        heights.isEmpty ||
+        size.width <= 0 ||
+        size.height <= _strokeWidth) {
+      return;
+    }
+    final tip = Offset(
+      size.width,
+      size.height - heights.last * (size.height - _strokeWidth),
+    );
+    final glow = (0.32 + 0.4 * dot) * color.a;
+    canvas.drawCircle(
+      tip,
+      3.2 + 3.2 * dot,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: glow),
+            color.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: tip, radius: 3.2 + 3.2 * dot)),
+    );
+    canvas.drawCircle(tip, 2 * dot, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_AuraPulsePainter oldDelegate) =>
+      oldDelegate.capacity != capacity ||
       oldDelegate.color != color ||
       oldDelegate.dot != dot ||
       !listEquals(oldDelegate.heights, heights);

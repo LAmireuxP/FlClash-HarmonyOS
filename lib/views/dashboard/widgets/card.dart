@@ -15,6 +15,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/shapes/shapes.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+part 'card_shadow.dart';
+
 EdgeInsets dashboardCardPadding(DashboardDensity density) => switch (density) {
   DashboardDensity.standard => LargeCardInsets.wide,
   DashboardDensity.compact => const EdgeInsets.symmetric(
@@ -27,6 +29,24 @@ EdgeInsets dashboardCardPadding(DashboardDensity density) => switch (density) {
 double dashboardCardRadius(DashboardDensity density) => density.isDesktop
     ? DashboardCorner.desktopCard
     : DashboardCorner.mobileCard;
+
+class DashboardCardOrder extends InheritedWidget {
+  const DashboardCardOrder({
+    super.key,
+    required this.order,
+    required super.child,
+  });
+
+  final int order;
+
+  static int of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DashboardCardOrder>()?.order ??
+      0;
+
+  @override
+  bool updateShouldNotify(DashboardCardOrder oldWidget) =>
+      order != oldWidget.order;
+}
 
 class DashboardCard extends StatelessWidget {
   const DashboardCard({
@@ -86,7 +106,7 @@ class DashboardCard extends StatelessWidget {
       painter: _CardShadowPainter(
         shape: shape,
         shadows: DashboardShadows.e1(context),
-        opaque: color.a == 1 || liquid,
+        opaque: color.a == 1 && !liquid,
         textDirection: Directionality.of(context),
       ),
       child: card,
@@ -94,96 +114,10 @@ class DashboardCard extends StatelessWidget {
     final result = onTap != null
         ? shadowed
         : Semantics(container: true, label: semanticLabel, child: shadowed);
-    return liquid ? AuraReveal(child: result) : result;
+    return liquid
+        ? AuraReveal(order: DashboardCardOrder.of(context), child: result)
+        : result;
   }
-}
-
-/// Casts [shadows] as [ShapeDecoration] does but skips what an [opaque] card
-/// hides: Impeller shades all of a blurred superellipse's bounds.
-class _CardShadowPainter extends CustomPainter {
-  const _CardShadowPainter({
-    required this.shape,
-    required this.shadows,
-    required this.opaque,
-    required this.textDirection,
-  });
-
-  static const _fillRim = 1.0;
-
-  final RoundedSuperellipseBorder shape;
-  final List<BoxShadow> shadows;
-  final bool opaque;
-  final TextDirection textDirection;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.save();
-    if (opaque) {
-      final inset = _straightFrom(rect);
-      if (inset != null) {
-        canvas
-          ..clipRect(
-            Rect.fromLTRB(
-              inset,
-              _fillRim,
-              size.width - inset,
-              size.height - _fillRim,
-            ),
-            clipOp: ClipOp.difference,
-          )
-          ..clipRect(
-            Rect.fromLTRB(
-              _fillRim,
-              inset,
-              size.width - _fillRim,
-              size.height - inset,
-            ),
-            clipOp: ClipOp.difference,
-          );
-      }
-    }
-    for (final shadow in shadows) {
-      shape.paintInterior(
-        canvas,
-        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-        shadow.toPaint(),
-        textDirection: textDirection,
-      );
-    }
-    canvas.restore();
-  }
-
-  /// Where the clip may start from a corner, clear of the fill's rim; null
-  /// when the card is too small to hide any shadow.
-  double? _straightFrom(Rect rect) {
-    final outline = shape.borderRadius
-        .resolve(textDirection)
-        .toRSuperellipse(rect);
-    final half = rect.shortestSide / 2;
-    var outside = 0.0;
-    var inside = half;
-    if (!outline.contains(Offset(inside, _fillRim))) {
-      return null;
-    }
-    while (inside - outside > 0.25) {
-      final middle = (outside + inside) / 2;
-      if (outline.contains(Offset(middle, _fillRim))) {
-        inside = middle;
-      } else {
-        outside = middle;
-      }
-    }
-    final from = inside + _fillRim;
-    return from < half ? from : null;
-  }
-
-  @override
-  bool shouldRepaint(_CardShadowPainter oldDelegate) =>
-      oldDelegate.shape != shape ||
-      !listEquals(oldDelegate.shadows, shadows) ||
-      oldDelegate.opaque != opaque ||
-      oldDelegate.textDirection != textDirection;
 }
 
 class DashboardCardHeader extends StatelessWidget {
@@ -390,7 +324,13 @@ class DashboardChip extends StatelessWidget {
     return Container(
       height: large ? 28 : 24,
       padding: EdgeInsets.symmetric(horizontal: large ? 12 : 10),
-      decoration: ShapeDecoration(color: background, shape: AppShape.full),
+      decoration: context.isLiquid && tone == DashboardChipTone.idle
+          ? AuraMaterial.decorationOf(
+              context,
+              shape: AppShape.full,
+              tone: AuraTone.inset,
+            )
+          : ShapeDecoration(color: background, shape: AppShape.full),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
@@ -527,7 +467,13 @@ class ShapePainter extends CustomPainter {
 /// Strokes [side] along a unit-square [path] drawn at [extent], placing it by
 /// [BorderSide.strokeAlign] with a scale about the center rather than an offset.
 void strokeUnitShape(Canvas canvas, Path path, double extent, BorderSide side) {
+  if (extent <= 0 || side.width <= 0) {
+    return;
+  }
   final scale = 1 + side.width * side.strokeAlign / extent;
+  if (scale <= 0) {
+    return;
+  }
   canvas
     ..save()
     ..translate(0.5, 0.5)
@@ -659,7 +605,11 @@ class DashboardSwitchRow extends StatelessWidget {
                   : ShapeBadge(
                       key: const ValueKey(false),
                       shape: MaterialShapes.circle,
-                      color: colors.card,
+                      color: context.isLiquid
+                          ? colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.35,
+                            )
+                          : colors.card,
                       size: iconSize,
                       child: GlyphIcon(
                         glyph,

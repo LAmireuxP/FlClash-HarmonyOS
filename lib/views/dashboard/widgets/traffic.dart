@@ -18,6 +18,7 @@ import 'card.dart';
 const _minSpeedScale = 8 * 1024.0;
 
 const _chartBleed = 3.0;
+const _pulseInset = 8.0;
 
 enum TrafficDirection {
   upload,
@@ -148,7 +149,7 @@ class SpeedCard extends ConsumerWidget {
         children: [
           Positioned(
             left: -_chartBleed,
-            right: -_chartBleed,
+            right: _pulseInset,
             bottom: -_chartBleed,
             height: compact ? 62 : 88,
             child: _speedChart(context, direction, traffics),
@@ -217,9 +218,6 @@ class NetworkSpeedCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final traffics = ref.watch(trafficsProvider);
-    final total = ref.watch(totalTrafficProvider);
-    final latest = traffics.list.safeLast(const Traffic());
     return DashboardCard(
       semanticLabel: context.appLocalizations.networkSpeed,
       child: Column(
@@ -233,14 +231,7 @@ class NetworkSpeedCard extends ConsumerWidget {
             spacing: 10,
             children: [
               for (final direction in TrafficDirection.values)
-                Expanded(
-                  child: _SpeedTile(
-                    direction: direction,
-                    speed: direction.of(latest),
-                    total: direction.of(total),
-                    traffics: traffics,
-                  ),
-                ),
+                Expanded(child: _SpeedTile(direction: direction)),
             ],
           ),
         ],
@@ -251,26 +242,23 @@ class NetworkSpeedCard extends ConsumerWidget {
 
 /// Keeps one shape at every width, growing only when the text needs more. The
 /// chart fills the tile under the title row, behind the figure and the total.
-class _SpeedTile extends StatelessWidget {
-  const _SpeedTile({
-    required this.direction,
-    required this.speed,
-    required this.total,
-    required this.traffics,
-  });
+class _SpeedTile extends ConsumerWidget {
+  const _SpeedTile({required this.direction});
 
   final TrafficDirection direction;
-  final num speed;
-  final num total;
-  final FixedList<Traffic> traffics;
 
   static const _aspectRatio = 1.45;
   static const _padding = EdgeInsets.fromLTRB(16, 14, 16, 12);
   static const _titleGap = 4.0;
-  static const _bleed = 2.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final traffics = ref.watch(trafficsProvider);
+    final latest = traffics.list.safeLast(const Traffic());
+    final speed = direction.of(latest);
+    final total = ref.watch(
+      totalTrafficProvider.select((state) => direction.of(state)),
+    );
     final color = direction.glyphColorOf(context);
     final show = speed.traffic;
     final scale = DashboardDensityScope.scaleOf(context);
@@ -296,10 +284,10 @@ class _SpeedTile extends StatelessWidget {
           child: Stack(
             children: [
               Positioned(
-                left: -_bleed,
-                right: -_bleed,
+                left: -2,
+                right: _pulseInset,
                 top: chartTop,
-                bottom: -_bleed,
+                bottom: -2,
                 child: _speedChart(context, direction, traffics),
               ),
               Padding(

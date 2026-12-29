@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -80,9 +82,15 @@ class _AuraRevealState extends State<AuraReveal>
       animation: _curve,
       builder: (_, child) {
         final t = _curve.value;
-        return Transform.translate(
-          offset: Offset(0, (1 - t) * 12),
-          child: child,
+        if (t >= 1) {
+          return child!;
+        }
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * 12),
+            child: child,
+          ),
         );
       },
       child: widget.child,
@@ -112,6 +120,7 @@ class _AuraBreathState extends State<AuraBreath>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
   var _animating = false;
+  Duration _period = Duration.zero;
 
   @override
   void didChangeDependencies() {
@@ -129,14 +138,22 @@ class _AuraBreathState extends State<AuraBreath>
   }
 
   void _sync() {
+    final period = Duration(
+      microseconds: math.max(2, widget.period.inMicroseconds),
+    );
+    final periodChanged = period != _period;
+    _period = period;
     final animating = widget.active && !context.disableAnimations;
     if (animating == _animating) {
+      if (_animating && periodChanged) {
+        _controller
+          ..duration = Duration(microseconds: period.inMicroseconds ~/ 2)
+          ..repeat(reverse: true);
+      }
       return;
     }
     _animating = animating;
-    _controller.duration = Duration(
-      microseconds: widget.period.inMicroseconds ~/ 2,
-    );
+    _controller.duration = Duration(microseconds: period.inMicroseconds ~/ 2);
     if (animating) {
       _controller.repeat(reverse: true);
     } else {

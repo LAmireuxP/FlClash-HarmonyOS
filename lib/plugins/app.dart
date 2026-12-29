@@ -28,11 +28,13 @@ bool packageInstallFailed(int status) =>
 
 bool packageInstallAborted(int? status) => status == _packageInstallAborted;
 
-class App extends AppIconSource {
+class App extends AppIconSource implements OhosPort {
   static App? _instance;
   late MethodChannel methodChannel;
   Function()? onExit;
   Function()? onPackagesChanged;
+  FutureOr<void> Function(String action)? onShortcutAction;
+  void Function(int windowStatus, int foldStatus)? onWindowLayoutChanged;
   final floatingKeyboard = ValueNotifier(false);
   late final _networkChanges = StreamController<NetworkState>.broadcast(
     onListen: () => methodChannel.invokeMethod<bool>('watchNetwork', true),
@@ -61,6 +63,18 @@ class App extends AppIconSource {
               vpn: state['vpn'] as bool,
             ),
           );
+        case 'shortcutAction':
+          if (call.arguments case final String action when action.isNotEmpty) {
+            await onShortcutAction?.call(action);
+          }
+        case 'windowLayoutChanged':
+          if (call.arguments case final Map state) {
+            final windowStatus = state['windowStatus'];
+            final foldStatus = state['foldStatus'];
+            if (windowStatus is int && foldStatus is int) {
+              onWindowLayoutChanged?.call(windowStatus, foldStatus);
+            }
+          }
         default:
           throw MissingPluginException();
       }
@@ -306,6 +320,7 @@ class App extends AppIconSource {
       {'der': Uint8List.fromList(der), 'name': name, 'fileName': fileName},
     );
     return switch (outcome) {
+      'installed' => MitmInstallOutcome.installed,
       'prompted' => MitmInstallOutcome.prompted,
       'saved' => MitmInstallOutcome.saved,
       _ => null,
@@ -316,6 +331,128 @@ class App extends AppIconSource {
     return methodChannel.invokeMethod<bool>('openCertificateSettings', {
       'userCredentials': userCredentials,
     });
+  }
+
+  Future<String?> scanQrCode() async {
+    try {
+      return await methodChannel.invokeMethod<String>('scanQrCode');
+    } catch (error) {
+      commonPrint.log(
+        'scanQrCode failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> shareText({
+    required String text,
+    String? title,
+    String? description,
+    bool isUrl = false,
+  }) async {
+    try {
+      return await methodChannel.invokeMethod<bool>('shareText', {
+            'text': text,
+            'title': ?title,
+            'description': ?description,
+            'isUrl': isUrl,
+          }) ??
+          false;
+    } catch (error) {
+      commonPrint.log(
+        'shareText failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> shareFile({required String path, String? title}) async {
+    try {
+      return await methodChannel.invokeMethod<bool>('shareFile', {
+            'path': path,
+            'title': ?title,
+          }) ??
+          false;
+    } catch (error) {
+      commonPrint.log(
+        'shareFile failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> setKnockShare({String? url, String? title}) async {
+    try {
+      final args = url == null
+          ? null
+          : <String, Object?>{'url': url, 'title': ?title};
+      return await methodChannel.invokeMethod<bool>('setKnockShare', args) ??
+          false;
+    } catch (error) {
+      commonPrint.log(
+        'setKnockShare failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
+  }
+
+  Future<String?> takePendingShortcut() async {
+    try {
+      return await methodChannel.invokeMethod<String>('takePendingShortcut');
+    } catch (error) {
+      commonPrint.log(
+        'takePendingShortcut failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> haptic(String style) async {
+    try {
+      return await methodChannel.invokeMethod<bool>('haptic', {
+            'style': style,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> setSystemBarStyle({required bool isDark}) async {
+    try {
+      return await methodChannel.invokeMethod<bool>('setSystemBarStyle', {
+            'isDark': isDark,
+          }) ??
+          false;
+    } catch (error) {
+      commonPrint.log(
+        'setSystemBarStyle failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> openSystemSettings(String target) async {
+    try {
+      return await methodChannel.invokeMethod<bool>('openSystemSettings', {
+            'target': target,
+          }) ??
+          false;
+    } catch (error) {
+      commonPrint.log(
+        'openSystemSettings failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
   }
 
   Future<AppExitInfo?> getLastExitInfo() async {

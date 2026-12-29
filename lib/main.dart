@@ -6,6 +6,7 @@ import 'package:fl_clash/pages/error.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:native/native.dart';
@@ -41,6 +42,9 @@ void main() {
       };
       try {
         await RustLib.init();
+        if (!system.isOhos) {
+          await _loadEmojiFont();
+        }
         final version = await system.init(() => app!.getDeviceInfo());
         final container = await bootstrap.init(version);
         await FlClashHttpOverrides.trustCoreRoots();
@@ -65,6 +69,14 @@ void main() {
 
 @visibleForTesting
 Widget guardedRoot(Widget app) => HeldEscapeGuard(child: app);
+
+Future<void> _loadEmojiFont() async {
+  try {
+    final loader = FontLoader('Twemoji')
+      ..addFont(rootBundle.load('assets/fonts/Twemoji.Mozilla.ttf'));
+    await loader.load();
+  } catch (_) {}
+}
 
 @visibleForTesting
 Widget buildAppRoot(ProviderContainer container) {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -154,34 +155,47 @@ class Dialogs {
     required String title,
     required String data,
     String? message,
-  }) {
-    return showCommonDialog<void>(
-      child: Builder(
-        builder: (context) => AlertDialog(
-          title: title,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.appLocalizations.close),
-            ),
-          ],
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 16,
-            children: [
-              if (QrCodeView.fits(data)) ...[
-                QrCodeView(data: data),
-                if (message != null) Text(message, textAlign: TextAlign.center),
-              ] else
-                Text(
-                  context.appLocalizations.qrcodeTooLongTip,
-                  textAlign: TextAlign.center,
-                ),
+  }) async {
+    final knockShare =
+        system.isOhos &&
+        (data.startsWith('http://') || data.startsWith('https://'));
+    if (knockShare) {
+      unawaited(ohosPort?.setKnockShare(url: data, title: title));
+    }
+    try {
+      await showCommonDialog<void>(
+        child: Builder(
+          builder: (context) => AlertDialog(
+            title: title,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(context.appLocalizations.close),
+              ),
             ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 16,
+              children: [
+                if (QrCodeView.fits(data)) ...[
+                  QrCodeView(data: data),
+                  if (message != null)
+                    Text(message, textAlign: TextAlign.center),
+                ] else
+                  Text(
+                    context.appLocalizations.qrcodeTooLongTip,
+                    textAlign: TextAlign.center,
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (knockShare) {
+        unawaited(ohosPort?.setKnockShare());
+      }
+    }
   }
 
   Future<String?> showUrlInput({

@@ -1,0 +1,64 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "toggle_vpn",
+      "label": "$string:shortcut_toggle_vpn",
+      "icon": "$media:icon",
+      "wants": [
+        {
+          "bundleName": "com.follow.clash",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "flclash_shortcut": "toggle_vpn"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "mode_rule",
+      "label": "$string:shortcut_mode_rule",
+      "icon": "$media:icon",
+      "wants": [
+        {
+          "bundleName": "com.follow.clash",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "flclash_shortcut": "mode_rule"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "mode_global",
+      "label": "$string:shortcut_mode_global",
+      "icon": "$media:icon",
+      "wants": [
+        {
+          "bundleName": "com.follow.clash",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "flclash_shortcut": "mode_global"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "mode_direct",
+      "label": "$string:shortcut_mode_direct",
+      "icon": "$media:icon",
+      "wants": [
+        {
+          "bundleName": "com.follow.clash",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "flclash_shortcut": "mode_direct"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/api/errors.dart';
@@ -40,9 +39,9 @@ final class OhosFrameChannel implements SessionFrameChannel {
   Future<Object?> _handleCall(MethodCall call) async {
     switch (call.method) {
       case 'frame':
-        final encoded = call.arguments;
-        if (encoded is String) {
-          _frames.add(base64Decode(encoded));
+        final frame = call.arguments;
+        if (frame is Uint8List) {
+          _frames.add(frame);
         }
         return null;
       case 'disconnected':
@@ -126,7 +125,7 @@ final class OhosFrameChannel implements SessionFrameChannel {
     try {
       final sent = await _channel.invokeMethod<bool>('send', {
         'session': _session,
-        'frame': base64Encode(frame),
+        'frame': frame,
       });
       if (sent == false) {
         disconnect(

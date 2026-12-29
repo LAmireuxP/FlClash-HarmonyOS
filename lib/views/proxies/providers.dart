@@ -110,6 +110,7 @@ class ProviderItem extends ConsumerStatefulWidget {
 class _ProviderItemState extends ConsumerState<ProviderItem> {
   _ProviderFile _file = _ProviderFile.binary;
   bool _isAppRuleSet = false;
+  int _probeToken = 0;
 
   ExternalProvider get provider => widget.provider;
 
@@ -131,13 +132,17 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
   }
 
   Future<void> _probeFile() async {
+    final token = ++_probeToken;
+    final target = widget.provider;
     final clashProvidersAction = ref.read(
       clashProvidersActionProvider.notifier,
     );
-    final file = await _probeProviderFile(provider.path);
+    final file = await _probeProviderFile(target.path);
     final isAppRuleSet =
-        await clashProvidersAction.remoteProviderOf(provider) != null;
-    if (!mounted || (file == _file && isAppRuleSet == _isAppRuleSet)) {
+        await clashProvidersAction.remoteProviderOf(target) != null;
+    if (!mounted ||
+        token != _probeToken ||
+        (file == _file && isAppRuleSet == _isAppRuleSet)) {
       return;
     }
     setState(() {
@@ -156,10 +161,14 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
   }
 
   Future<void> _handleSideLoadProvider() async {
+    final proxiesAction = ref.read(proxiesActionProvider.notifier);
+    final target = widget.provider;
     await globalState.safeRun<void>(() async {
       final platformFile = await picker.pickerFile();
       if (platformFile == null) return;
-      await _sideLoadProvider(ref, provider, await platformFile.readBytes());
+      final bytes = await platformFile.readBytes();
+      if (!mounted) return;
+      await _sideLoadProvider(proxiesAction, target, bytes);
     });
   }
 
@@ -195,6 +204,8 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
   }
 
   void _handleShowSubscriptionInfo() {
+    final info = provider.subscriptionInfo;
+    if (info == null) return;
     unawaited(
       dialogs.showCommonDialog<void>(
         child: Builder(
@@ -210,9 +221,7 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
                   child: Text(context.appLocalizations.confirm),
                 ),
               ],
-              child: SubscriptionInfoDetailView(
-                subscriptionInfo: provider.subscriptionInfo!,
-              ),
+              child: SubscriptionInfoDetailView(subscriptionInfo: info),
             );
           },
         ),
@@ -316,7 +325,7 @@ class _ExternalProviderItem extends StatelessWidget {
       trailing: AnimatedSwitcher(
         duration: context.motionDuration(commonDuration),
         layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           children: [...previous, ?current],
         ),
         child: isUpdating
@@ -408,16 +417,18 @@ String _decodeProviderFile(List<int> bytes) {
 }
 
 Future<void> _sideLoadProvider(
-  WidgetRef ref,
+  ProxiesAction proxiesAction,
   ExternalProvider provider,
   List<int> bytes,
 ) async {
   final path = provider.path;
   if (path == null) return;
   final data = _decodeProviderFile(bytes);
-  await ref
-      .read(proxiesActionProvider.notifier)
-      .sideLoadExternalProvider(provider, data, showLoading: true);
+  await proxiesAction.sideLoadExternalProvider(
+    provider,
+    data,
+    showLoading: true,
+  );
   await File(path).safeWriteAsBytes(bytes);
 }
 
@@ -439,11 +450,15 @@ class _EditProviderViewState extends ConsumerState<_EditProviderView> {
       load: () => _openProviderText(widget.path),
       schema: EditorSchema.provider,
       confirmSave: () => dialogs.showSaveChanges(title: widget.provider.name),
-      onSave: (_, content) => globalState.safeRun(() async {
-        final bytes = await content.readBytes();
-        await _sideLoadProvider(ref, widget.provider, bytes);
-        return const EditorSaved();
-      }, silence: false),
+      onSave: (_, content) {
+        final proxiesAction = ref.read(proxiesActionProvider.notifier);
+        final provider = widget.provider;
+        return globalState.safeRun(() async {
+          final bytes = await content.readBytes();
+          await _sideLoadProvider(proxiesAction, provider, bytes);
+          return const EditorSaved();
+        }, silence: false);
+      },
     );
   }
 }

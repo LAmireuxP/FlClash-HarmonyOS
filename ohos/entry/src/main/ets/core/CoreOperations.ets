@@ -2,6 +2,7 @@ import { resolveProtect, setPlatformHost, adoptFd } from 'core';
 import { CoreCallError, CoreClient, WatchHandle } from './CoreClient';
 import { VpnOptions, numberOrNull } from '../models/State';
 import { errorMessage, logWarn } from '../utils/Log';
+import { closeDescriptor } from '../utils/Files';
 
 const TRAFFIC_INTERVAL_MILLIS = 1000;
 
@@ -46,21 +47,23 @@ export class CoreOperations {
     dns: string[],
     protect: (fd: number) => Promise<boolean>,
   ): Promise<void> {
-    const answer = setPlatformHost((id: number, socketFd: number): void => {
-      protect(socketFd).then((ok: boolean): void => {
-        resolveProtect(id, ok);
-      }).catch((): void => {
-        resolveProtect(id, false);
-      });
-    });
-    if (answer !== 0) {
-      throw new CoreCallError('unavailable', 'the platform protect host was refused');
-    }
+    let transferred = false;
     try {
+      const answer = setPlatformHost((id: number, socketFd: number): void => {
+        protect(socketFd).then((ok: boolean): void => {
+          resolveProtect(id, ok);
+        }).catch((): void => {
+          resolveProtect(id, false);
+        });
+      });
+      if (answer !== 0) {
+        throw new CoreCallError('unavailable', 'the platform protect host was refused');
+      }
       const handle = adoptFd(fd);
       if (handle === 0) {
         throw new CoreCallError('not_running', 'the core is not running');
       }
+      transferred = true;
       const source: Record<string, Object> = { 'kind': 'inherited', 'handle': handle };
       const params: Record<string, Object> = {
         'source': source,
@@ -73,6 +76,12 @@ export class CoreOperations {
       }
       await this.client.call('tun.start', params);
     } catch (error) {
+      if (!transferred) {
+        try {
+          closeDescriptor(fd);
+        } catch (_closeError) {
+        }
+      }
       this.setPassthroughHost();
       throw error as Error;
     }
@@ -176,47 +185,6 @@ export class CoreOperations {
       onSnapshot: sample,
       onEvent: sample,
     });
-  }
-
-  async quickSetup(initParams: string, replay: string, trustsCa: (pem: string) => boolean): Promise<void> {
-    const init = JSON.parse(initParams) as Record<string, Object>;
-    await this.client.call('core.init', init);
-    let answer: Object | null = null;
-    try {
-      answer = await this.client.call('mitm.certificate');
-    } catch (_error) {
-      answer = null;
-    }
-    const replayRecord = JSON.parse(replay) as Record<string, Object>;
-    const emptyPlatform: Record<string, Object> = {};
-    const platform = replayRecord['platform'] instanceof Object
-      ? replayRecord['platform'] as Record<string, Object>
-      : emptyPlatform;
-    let trustedCa = '';
-    if (answer instanceof Object) {
-      const certificate = (answer as Record<string, Object>)['certificate'];
-      if (certificate instanceof Object) {
-        const cert = certificate as Record<string, Object>;
-        const pem = cert['pem'];
-        if (typeof pem === 'string') {
-          let trusted = false;
-          try {
-            trusted = trustsCa(pem as string);
-          } catch (_error) {
-            trusted = false;
-          }
-          if (trusted) {
-            const fingerprint = cert['fingerprint'];
-            trustedCa = typeof fingerprint === 'string' ? fingerprint as string : '';
-          }
-        }
-      }
-    }
-    platform['mitmTrustedCa'] = trustedCa;
-    replayRecord['platform'] = platform;
-    const source: Record<string, Object> = { 'replay': replayRecord };
-    const params: Record<string, Object> = { 'source': source };
-    await this.client.call('config.apply', params);
   }
 
   async takeUsage(): Promise<string> {

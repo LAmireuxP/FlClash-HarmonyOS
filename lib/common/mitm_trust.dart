@@ -86,6 +86,9 @@ MitmTrustStore? mitmTrustStoreForPlatform() {
   if (system.isAndroid && app != null) {
     return AndroidMitmTrustStore(app!);
   }
+  if (system.isOhos && app != null) {
+    return OhosMitmTrustStore(app!);
+  }
   return null;
 }
 
@@ -668,6 +671,54 @@ fi
       }
     }
     return removed;
+  }
+}
+
+class OhosMitmTrustStore implements MitmTrustStore {
+  OhosMitmTrustStore(this.platform);
+
+  final App platform;
+
+  /// Queries the HarmonyOS user certificate store and falls back to
+  /// [MitmTrust.manualRequired] when the store cannot be read.
+  @override
+  Future<MitmTrustCheck> check(
+    MitmCertificate ca,
+    Future<String> Function() issueLeaf,
+  ) async {
+    final ({bool user, bool system, bool root}) found;
+    try {
+      found = await platform.locateCaCertificate(mitmCertificateDer(ca));
+    } catch (_) {
+      return const MitmTrustCheck(MitmTrust.manualRequired);
+    }
+    if (found.user || found.system) {
+      return MitmTrustCheck(MitmTrust.ready, systemStore: found.system);
+    }
+    return const MitmTrustCheck(MitmTrust.notInstalled);
+  }
+
+  @override
+  Future<MitmInstallOutcome> install(MitmCertificate ca) async {
+    MitmInstallOutcome? outcome;
+    try {
+      outcome = await platform.installCaCertificate(
+        mitmCertificateDer(ca),
+        name: ca.subject,
+        fileName: mitmSavedFileName(ca),
+      );
+    } catch (_) {
+      outcome = null;
+    }
+    if (outcome != null) {
+      return outcome;
+    }
+    throw MessageException(currentAppLocalizations.mitmSystemStoreFailed);
+  }
+
+  @override
+  Future<MitmRemoveOutcome> remove(MitmCertificate ca) async {
+    return MitmRemoveOutcome.userStore;
   }
 }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
@@ -6,6 +7,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/views/profiles/extend/extend.dart';
@@ -13,6 +16,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' show join;
 
 import 'add.dart';
 import 'edit.dart';
@@ -417,6 +421,33 @@ class ProfileItem extends ConsumerWidget {
     }
   }
 
+  Future<void> _handleShareLink(WidgetRef ref) async {
+    await ref
+        .read(systemActionProvider.notifier)
+        .shareText(text: profile.url, title: profile.realLabel, isUrl: true);
+  }
+
+  Future<void> _handleShareFile(BuildContext context, WidgetRef ref) async {
+    final appLocalizations = context.appLocalizations;
+    final systemAction = ref.read(systemActionProvider.notifier);
+    await globalState.safeRun<bool>(() async {
+      final source = await profile.file;
+      final cache = await appPath.cacheDir.future;
+      final shareDir = Directory(join(cache.path, 'share'));
+      await shareDir.create(recursive: true);
+      final safeName = profile.exportFileName
+          .replaceAll(RegExp(r'[\\/:*?"<>|]+'), '_')
+          .replaceAll('..', '_');
+      final fileName = safeName.isEmpty ? '${profile.id}.yaml' : safeName;
+      final target = File(join(shareDir.path, fileName));
+      await target.writeAsBytes(await source.readAsBytes(), flush: true);
+      return systemAction.shareFile(
+        path: target.path,
+        title: profile.exportFileName,
+      );
+    }, title: appLocalizations.tip);
+  }
+
   void _handlePushGenProfilePage(BuildContext context, int id) {
     BaseNavigator.push(context, ExtendView(profileId: id));
   }
@@ -511,6 +542,22 @@ class ProfileItem extends ConsumerWidget {
                 _handleExportFile(context);
               },
             ),
+            if (system.isOhos && isUrl)
+              PopupMenuItem(
+                glyph: AppGlyphs.openExternal,
+                label: appLocalizations.shareLink,
+                onPressed: () {
+                  _handleShareLink(ref);
+                },
+              ),
+            if (system.isOhos)
+              PopupMenuItem(
+                glyph: AppGlyphs.export,
+                label: appLocalizations.shareFile,
+                onPressed: () {
+                  _handleShareFile(context, ref);
+                },
+              ),
           ],
         ),
       PopupMenuItem(
@@ -531,38 +578,67 @@ class ProfileItem extends ConsumerWidget {
     final isSelected = profile.id == groupValue;
     return ContextMenuRegion(
       menuBuilder: isUpdating ? null : (context) => _menuItems(context, ref),
-      child: Card(
-        enterActionsOnRight: true,
-        radius: AppCorner.xl,
-        isSelected: isSelected,
-        onPressed: () {
-          onChanged(profile.id);
-        },
-        child: ListItem(
-          key: Key(profile.id.toString()),
-          minTileHeight: _profileItemHeight,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              if (profile.type == ProfileType.custom)
-                _GroupsCountChip(profileId: profile.id)
-              else
-                _buildTrailing(context, isUpdating: isUpdating),
-              if (isSelected) const SelectionBadge(size: 24),
-            ],
-          ),
-          title: ChipTitle(
-            title: profile.realLabel,
-            expire: subscriptionInfo?.expireDate,
-            style: AppTextStyle.headline.of(context),
-          ),
-          subtitle: Text(
-            _subtitle(context),
-            style: AppTextStyle.footnote.of(context).toLighter,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+      child: context.isLiquid && !isSelected
+          ? AuraMaterial(
+              shape: AppShape.all(AppCorner.xl),
+              tone: AuraTone.block,
+              child: _profileCard(
+                context,
+                ref,
+                isUpdating,
+                subscriptionInfo,
+                isSelected,
+              ),
+            )
+          : _profileCard(
+              context,
+              ref,
+              isUpdating,
+              subscriptionInfo,
+              isSelected,
+            ),
+    );
+  }
+
+  Widget _profileCard(
+    BuildContext context,
+    WidgetRef ref,
+    bool isUpdating,
+    SubscriptionInfo? subscriptionInfo,
+    bool isSelected,
+  ) {
+    return Card(
+      enterActionsOnRight: true,
+      radius: AppCorner.xl,
+      isSelected: isSelected,
+      fill: context.isLiquid && !isSelected ? const Color(0x00000000) : null,
+      onPressed: () {
+        onChanged(profile.id);
+      },
+      child: ListItem(
+        key: Key(profile.id.toString()),
+        minTileHeight: _profileItemHeight,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (profile.type == ProfileType.custom)
+              _GroupsCountChip(profileId: profile.id)
+            else
+              _buildTrailing(context, isUpdating: isUpdating),
+            if (isSelected) const SelectionBadge(size: 24),
+          ],
+        ),
+        title: ChipTitle(
+          title: profile.realLabel,
+          expire: subscriptionInfo?.expireDate,
+          style: AppTextStyle.headline.of(context),
+        ),
+        subtitle: Text(
+          _subtitle(context),
+          style: AppTextStyle.footnote.of(context).toLighter,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );

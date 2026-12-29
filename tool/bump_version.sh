@@ -4,6 +4,7 @@ set -euo pipefail
 mode="${1:-minor}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pubspec_file="${PUBSPEC_FILE:-"$script_dir/../pubspec.yaml"}"
+app_json5="${APP_JSON5_FILE:-"$(dirname "$pubspec_file")/ohos/AppScope/app.json5"}"
 
 usage() {
   cat <<'EOF'
@@ -53,8 +54,19 @@ if [[ "$mode" == "minor" || "$mode" == "all" ]]; then
 fi
 
 new_version="$app_version+$build_number"
+if [[ ! -f "$app_json5" ]]; then
+  echo "Missing $app_json5" >&2
+  exit 1
+fi
 tmp_file="$(mktemp)"
 sed "s/^version: .*/version: $new_version/" "$pubspec_file" >"$tmp_file"
 mv "$tmp_file" "$pubspec_file"
+
+tmp_file="$(mktemp)"
+sed -E \
+  -e "s/(\"versionName\"[[:space:]]*:[[:space:]]*)\"[^\"]*\"/\1\"$app_version\"/" \
+  -e "s/(\"versionCode\"[[:space:]]*:[[:space:]]*)[0-9]+/\1$build_number/" \
+  "$app_json5" >"$tmp_file"
+mv "$tmp_file" "$app_json5"
 
 echo "$version -> $new_version"

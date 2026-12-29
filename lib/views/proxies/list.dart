@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,8 @@ import 'card.dart';
 import 'common.dart';
 import 'group_surface.dart';
 import 'unfold.dart';
+
+part 'list_header.dart';
 
 const _headerInset = 10.0;
 const _headerButtonInset = 4.0;
@@ -101,6 +104,9 @@ class _GroupListState extends ConsumerState<_GroupList> {
   }
 
   void _autoScrollToGroup(String groupName) {
+    if (!_controller.hasClients) {
+      return;
+    }
     final pixels = _controller.position.pixels;
     final offset = _getGroupOffset(groupName);
     scrollToMakeVisible(
@@ -386,7 +392,8 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
       rows = UnfoldSliver(
         motion: _controller,
         unfoldingExtent: unfoldingExtent,
-        reach: AppCorner.xl.ap(context),
+        reach: context.isLiquid ? 0 : AppCorner.xl.ap(context),
+        clipOverlap: context.isLiquid ? listHeaderHeight / 2 : 0,
         decoration: proxyGroupDecoration(context),
         sliver: SliverMainAxisGroup(
           slivers: [
@@ -440,7 +447,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     final groupExtent =
         listHeaderHeight +
         (coversRows ? _rowsExtent(rowCount, getRowExtent(widget.cardType)) : 0);
-    (double, double, double, Color)? headerState;
+    (double, double, double, Color, bool)? headerState;
     Widget? group;
     return SliverLayoutBuilder(
       builder: (context, constraints) {
@@ -457,6 +464,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                 fraction(min(under, rowsExtent - under)),
                 isExpand ? constraints.overlap : 0.0,
                 context.surfaceLevel.colorOf(context.colorScheme),
+                context.isLiquid,
               );
         if (group != null && state == headerState) {
           return group!;
@@ -469,7 +477,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                   padding: EdgeInsets.only(bottom: groupExtent + widget.gap),
                 );
         }
-        final (floating, lift, cover, pageColor) = state;
+        final (floating, lift, cover, pageColor, _) = state;
         return group = withHeader(
           RepaintBoundary(
             child: Stack(
@@ -480,6 +488,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                   cover: cover,
                   pageColor: pageColor,
                   coversRows: coversRows,
+                  floating: floating,
                 ),
                 buildHeader(floating: floating, lift: lift),
               ],
@@ -536,10 +545,15 @@ class ListHeader extends ConsumerWidget {
         ? SurfaceLevel.floatingOf(colorScheme)
         : context.raisedSurfaceLevel;
     final radius = AppCorner.xl.ap(context);
+    final shape = AppShape.vertical(
+      top: radius,
+      bottom: unfolded ? radius * floating : radius,
+    );
+    final shadows = lift == 0 ? null : _floatingShadows(colorScheme, lift);
+    final liquid = context.isLiquid;
     final card = Card(
       enterActionsOnRight: true,
       enterAnimated: enterAnimated,
-      key: key,
       radius: radius - _headerButtonInset,
       fill: const Color(0x00000000),
       child: Padding(
@@ -577,23 +591,33 @@ class ListHeader extends ConsumerWidget {
         onChange(groupName);
       },
     );
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: level.colorOf(colorScheme),
-        shape: AppShape.vertical(
-          top: radius,
-          bottom: unfolded ? radius * floating : radius,
-        ),
-        shadows: lift == 0 ? null : _floatingShadows(colorScheme, lift),
+    final inner = Padding(
+      padding: const EdgeInsets.all(_headerButtonInset),
+      child: SurfaceScope(
+        // Card fills one level above its scope.
+        level: SurfaceLevel.values[level.index - 1],
+        child: card,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(_headerButtonInset),
-        child: SurfaceScope(
-          // Card fills one level above its scope.
-          level: SurfaceLevel.values[level.index - 1],
-          child: card,
+    );
+    if (!liquid) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          color: level.colorOf(colorScheme),
+          shape: shape,
+          shadows: shadows,
         ),
-      ),
+        child: inner,
+      );
+    }
+    return proxyLiquidHeader(
+      context,
+      shape: shape,
+      radius: radius,
+      unfolded: unfolded,
+      floating: floating,
+      unfold: unfold,
+      shadows: shadows,
+      child: inner,
     );
   }
 }
@@ -612,186 +636,4 @@ List<BoxShadow> _floatingShadows(ColorScheme colorScheme, double lift) {
       offset: const Offset(0, 1),
     ),
   ];
-}
-
-class _GroupIcon extends ConsumerWidget {
-  const _GroupIcon({required this.src, required this.name});
-
-  final String src;
-  final String name;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final iconStyle = ref.watch(
-      proxiesStyleSettingProvider.select((state) => state.iconStyle),
-    );
-    return switch (iconStyle) {
-      ProxiesIconStyle.filled => LayoutBuilder(
-        builder: (_, constraints) {
-          return Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                height: constraints.maxHeight,
-                width: constraints.maxWidth,
-                alignment: Alignment.center,
-                padding: EdgeInsets.all(6.ap(context)),
-                decoration: ShapeDecoration(
-                  color: context.raisedSurfaceLevel.colorOf(
-                    context.colorScheme,
-                  ),
-                  shape: AppShape.all(AppCorner.xl.ap(context) - _headerInset),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: IconTheme.merge(
-                  data: IconThemeData(
-                    size: constraints.maxHeight - 12.ap(context),
-                    color: context.colorScheme.onSurfaceVariant,
-                  ),
-                  child: CommonTargetIcon(
-                    src: src,
-                    fallback: GroupMonogram(name),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-      ProxiesIconStyle.plain => Container(
-        margin: const EdgeInsets.only(left: 2, right: 10),
-        child: LayoutBuilder(
-          builder: (_, constraints) {
-            return IconTheme.merge(
-              data: IconThemeData(
-                size: constraints.maxHeight,
-                color: context.colorScheme.primary,
-              ),
-              child: CommonTargetIcon(src: src, fallback: GroupMonogram(name)),
-            );
-          },
-        ),
-      ),
-      // Lines the title up with the proxy card names below, which sit at the
-      // row inset plus the card padding.
-      ProxiesIconStyle.hidden => const SizedBox(width: 4),
-    };
-  }
-}
-
-class _GroupSummary extends StatelessWidget {
-  const _GroupSummary({required this.groupName});
-
-  final String groupName;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        EmojiText(
-          groupName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.callout.of(context, emphasized: true),
-        ),
-        const SizedBox(height: 2),
-        Flexible(flex: 1, child: _SelectedProxyName(groupName: groupName)),
-      ],
-    );
-  }
-}
-
-class _SelectedProxyName extends ConsumerWidget {
-  const _SelectedProxyName({required this.groupName});
-
-  final String groupName;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final proxyName = ref
-        .watch(selectedProxyNameProvider(groupName))
-        .takeFirstValid([]);
-    if (proxyName.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return EmojiText(
-      proxyName,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: AppTextStyle.caption1.of(context, emphasized: true).toLight,
-    );
-  }
-}
-
-class _GroupActions extends StatelessWidget {
-  const _GroupActions({
-    required this.isExpand,
-    required this.unfold,
-    required this.isDelayTesting,
-    required this.groupType,
-    required this.onScrollToSelected,
-    required this.onDelayTest,
-    required this.onToggle,
-  });
-
-  final bool isExpand;
-  final Animation<double> unfold;
-  final bool isDelayTesting;
-  final String groupType;
-  final VoidCallback onScrollToSelected;
-  final VoidCallback onDelayTest;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return TonalButtonTheme(
-      size: TonalButtonSize.compact,
-      child: Row(
-        children: [
-          if (isExpand)
-            TonalButtonGroup(
-              size: TonalButtonSize.compact,
-              children: [
-                IconButton(
-                  tooltip: context.appLocalizations.scrollToSelected,
-                  onPressed: onScrollToSelected,
-                  iconSize: 19,
-                  icon: const GlyphIcon(AppGlyphs.locate),
-                ),
-                IconButton(
-                  tooltip: context.appLocalizations.delayTest,
-                  onPressed: isDelayTesting ? null : onDelayTest,
-                  icon: isDelayTesting
-                      ? const ActivityIndicator(size: 24)
-                      : const GlyphIcon(AppGlyphs.bolt),
-                ),
-              ],
-            )
-          else
-            Text(
-              groupType,
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: true)
-                  .toLight,
-            ),
-          const SizedBox(width: 6),
-          ElasticPress(
-            child: IconButton(
-              tooltip: isExpand
-                  ? context.appLocalizations.showLess
-                  : context.appLocalizations.showMore,
-              onPressed: onToggle,
-              icon: RotationTransition(
-                turns: unfold.drive(UnfoldMotion.chevronTurns),
-                child: const GlyphIcon(Glyphs.caretDown, fill: 1),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

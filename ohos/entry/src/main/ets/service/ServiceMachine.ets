@@ -1,3 +1,4 @@
+import { BusinessError, commonEventManager, power } from '@kit.BasicServicesKit';
 import { vpnExtension } from '@kit.NetworkKit';
 import { closeSession, openSession, send as coreSend, start as coreStart } from 'core';
 import { CoreOperations } from '../core/CoreOperations';
@@ -6,6 +7,7 @@ import { RunId, RunObservation, SharedState, VpnOptions } from '../models/State'
 import { buildVpnConfig, tunMtuOf } from './TunConfig';
 import { NetworkObserver } from './NetworkObserver';
 import { TrafficNotifier } from './TrafficNotifier';
+import { ACTION_DISCONNECT_VPN } from '../utils/Protocol';
 import { errorMessage, logError, logInfo, logWarn } from '../utils/Log';
 import {
   closeDescriptor,
@@ -20,7 +22,10 @@ import {
 } from '../utils/Files';
 
 const USAGE_INTERVAL_MILLIS = 60_000;
+const USAGE_SCREEN_OFF_INTERVAL_MILLIS = 900_000;
 const USAGE_FLUSH_TIMEOUT_MILLIS = 1_000;
+const USAGE_LAST_TAKES = 2;
+const USAGE_SPOOL_LIMIT = 2_000;
 
 export class ServiceFailure {
   code: string;
@@ -33,10 +38,6 @@ export class ServiceFailure {
 
   static start(): ServiceFailure {
     return new ServiceFailure('service', null);
-  }
-
-  static vpnPermission(): ServiceFailure {
-    return new ServiceFailure('vpn_permission', null);
   }
 
   static tun(message: string): ServiceFailure {
@@ -96,6 +97,7 @@ export class RuntimeState {
 
 class ObservationSnapshot {
   seq: number;
+  seen: number;
   intent: number;
   wanted: boolean;
   paused: boolean;
@@ -110,6 +112,7 @@ class ObservationSnapshot {
 
   constructor(
     seq: number,
+    seen: number,
     intent: number,
     wanted: boolean,
     paused: boolean,
@@ -123,6 +126,7 @@ class ObservationSnapshot {
     failureMessage: string | null,
   ) {
     this.seq = seq;
+    this.seen = seen;
     this.intent = intent;
     this.wanted = wanted;
     this.paused = paused;
@@ -159,6 +163,7 @@ export class ServiceMachine {
   private intent: number = 0;
   private nextRequestId: number = 0;
   private sequence: number = 0;
+  private seen: number = 0;
   private outstanding: number = 0;
   private chain: Promise<void> = Promise.resolve();
   private runGeneration: number = Math.floor(Math.random() * 0x7fffffff);
@@ -175,11 +180,17 @@ export class ServiceMachine {
   private faultWatch: WatchHandle | null = null;
   private faultRun: RunId | null = null;
   private traffic: TrafficNotifier | null = null;
+  private screenSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+  private screenGeneration: number = 0;
+  private screenOff: boolean = false;
 
   private usageEnabled: boolean = false;
   private usageDir: string;
   private usageTimer: number = -1;
+  private usageTimerInterval: number = -1;
   private usageChain: Promise<void> = Promise.resolve();
+  private usageEpoch: number = 0;
+  private usageKeptPending: boolean = false;
   private lastUsageKept: number = 0;
 
   constructor(vpnConnection: vpnExtension.VpnConnection, bundleName: string, filesDir: string) {
@@ -244,6 +255,7 @@ export class ServiceMachine {
       this.coreStarted = true;
     }
     this.startNetworkObserver();
+    this.startScreenWatch();
     return '';
   }
 
@@ -284,6 +296,7 @@ export class ServiceMachine {
     const problem = this.failure !== null && this.command !== null ? this.failure : null;
     const snapshot = new ObservationSnapshot(
       ++this.sequence,
+      this.seen,
       this.intent,
       current.running || paused,
       paused,
@@ -313,6 +326,12 @@ export class ServiceMachine {
     return this.request === request;
   }
 
+  private noteRevision(revision: number): void {
+    if (revision > this.seen) {
+      this.seen = revision;
+    }
+  }
+
   private liveRuntime(): RuntimeState | null {
     const runtime = this.runtime;
     if (runtime === null || runtime.satisfiedBy === null) {
@@ -331,7 +350,7 @@ export class ServiceMachine {
     return this.request;
   }
 
-  private enqueue(work: () => Promise<void>): Promise<void> {
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const next = this.chain.then(work, work);
     this.chain = next.then((): void => {}, (): void => {});
     return next;
@@ -529,7 +548,11 @@ export class ServiceMachine {
     if (this.traffic === null) {
       this.traffic = new TrafficNotifier(this.core);
     }
-    this.traffic.start(this.sharedState.onlyStatisticsProxy);
+    this.traffic.start(
+      this.sharedState.onlyStatisticsProxy,
+      this.sharedState.showStopAction,
+      this.sharedState.stopText,
+    );
   }
 
   private stopTrafficNotifier(): Promise<void> {
@@ -541,7 +564,11 @@ export class ServiceMachine {
 
   private refreshTrafficNotifier(): void {
     if (this.traffic !== null) {
-      this.traffic.update(this.sharedState.onlyStatisticsProxy);
+      this.traffic.update(
+        this.sharedState.onlyStatisticsProxy,
+        this.sharedState.showStopAction,
+        this.sharedState.stopText,
+      );
     }
   }
 
@@ -556,28 +583,56 @@ export class ServiceMachine {
   }
 
   private handleTunFault(run: RunId, message: string): void {
-    this.stopUsageTimer();
     const runtime = this.runtime;
     if (runtime === null || !runtime.run.equals(run)) {
       return;
     }
+    this.stopUsageTimer();
     const request = runtime.satisfiedBy;
     runtime.satisfiedBy = null;
-    const live = this.liveRuntime();
-    if (live === null) {
+    if (this.liveRuntime() === null) {
       this.runtime = null;
     }
-    if (request !== null && this.isCurrent(request)) {
+    const current = request !== null && this.isCurrent(request);
+    if (current) {
       this.replace(false);
+      this.failure = ServiceFailure.tun(message);
     }
-    this.enqueue((): Promise<void> => this.stopResourcesInternal());
-    this.failure = ServiceFailure.tun(message);
+    this.outstanding = this.outstanding + 1;
+    if (current) {
+      this.transition = 'STOPPING';
+    }
     this.publish();
-    if (this.command !== null) {
-      if (this.events !== null) {
-        this.events.onStopped(this.command.revision, this.command.control !== null ? this.command.control : this.command.revision);
-      }
+    this.enqueue((): Promise<void> => this.stopFaultResources(run)).then((): void => {
+      this.finishFaultCleanup(current);
+    }, (error: Error): void => {
+      logWarn(`tun fault cleanup failed: ${errorMessage(error)}`);
+      this.finishFaultCleanup(current);
+    });
+    if (current && this.command !== null && this.events !== null) {
+      this.events.onStopped(
+        this.command.revision,
+        this.command.control !== null ? this.command.control : this.command.revision,
+      );
     }
+  }
+
+  private finishFaultCleanup(current: boolean): void {
+    this.outstanding = this.outstanding - 1;
+    if (current) {
+      this.transition = null;
+    }
+    this.publish();
+  }
+
+  private async stopFaultResources(run: RunId): Promise<void> {
+    if (this.runtime !== null && !this.runtime.run.equals(run)) {
+      return;
+    }
+    if (this.runtime === null && !this.tunnelOpen && !this.listenersOpen && !this.vpnActive) {
+      return;
+    }
+    await this.stopResourcesInternal();
   }
 
   private async abandon(request: RequestToken, failure: ServiceFailure | null = null): Promise<void> {
@@ -634,7 +689,13 @@ export class ServiceMachine {
     return '';
   }
 
-  restore(revision: number, autoRun: boolean): number | null {
+  restore(revision: number, autoRun: boolean): Promise<number | null> {
+    return this.enqueue((): Promise<number | null> => {
+      return Promise.resolve(this.restoreLocked(revision, autoRun));
+    });
+  }
+
+  private restoreLocked(revision: number, autoRun: boolean): number | null {
     const live = this.liveRuntime();
     const current = this.request;
     if (current.running && (live === null || live.satisfiedBy !== current)) {
@@ -644,17 +705,21 @@ export class ServiceMachine {
       return null;
     }
     const time = live !== null ? live.startedAt : 0;
+    this.noteRevision(revision);
     this.replace(true);
     this.command = new Command(revision, revision, this.request, 'preparing', true);
     this.publish();
     return time;
   }
 
-  claim(revision: number): number {
-    this.replace(true);
-    this.command = new Command(revision, revision, this.request, 'preparing', true);
-    this.publish();
-    return 0;
+  claim(revision: number): Promise<number> {
+    return this.enqueue((): Promise<number> => {
+      this.noteRevision(revision);
+      this.replace(true);
+      this.command = new Command(revision, revision, this.request, 'preparing', true);
+      this.publish();
+      return Promise.resolve(0);
+    });
   }
 
   take(revision: number): number | null {
@@ -662,6 +727,7 @@ export class ServiceMachine {
     if (offered === null || offered.delivery !== 'offered') {
       return null;
     }
+    this.noteRevision(revision);
     this.command = new Command(revision, offered.control, offered.request, 'preparing', true);
     this.publish();
     return 0;
@@ -677,16 +743,24 @@ export class ServiceMachine {
     ) {
       return;
     }
+    this.noteRevision(revision);
     const request = cmd.request;
     const options = this.sharedState.vpnOptions;
     cmd.delivery = 'submitted';
     this.outstanding = this.outstanding + 1;
     this.publish();
     try {
-      const live = this.liveRuntime();
-      if (live !== null && this.isCurrent(request) && (options === null || live.options.enable === options.enable)) {
-        live.satisfiedBy = request;
-        this.publish();
+      let adopted = false;
+      await this.enqueue((): Promise<void> => {
+        const live = this.liveRuntime();
+        if (live !== null && this.isCurrent(request) && (options === null || live.options.enable === options.enable)) {
+          live.satisfiedBy = request;
+          adopted = true;
+          this.publish();
+        }
+        return Promise.resolve();
+      });
+      if (adopted) {
         return;
       }
       if (options === null) {
@@ -712,14 +786,22 @@ export class ServiceMachine {
     if (cmd === null || cmd.revision !== revision || cmd.delivery !== 'preparing' || !cmd.request.running) {
       return;
     }
+    this.noteRevision(revision);
     const request = cmd.request;
     cmd.delivery = 'submitted';
     this.outstanding = this.outstanding + 1;
     try {
-      const live = this.liveRuntime();
-      if (live !== null && this.isCurrent(request)) {
-        live.satisfiedBy = request;
-        this.publish();
+      let adopted = false;
+      await this.enqueue((): Promise<void> => {
+        const live = this.liveRuntime();
+        if (live !== null && this.isCurrent(request)) {
+          live.satisfiedBy = request;
+          adopted = true;
+          this.publish();
+        }
+        return Promise.resolve();
+      });
+      if (adopted) {
         return;
       }
       await this.abandon(request, null);
@@ -729,12 +811,15 @@ export class ServiceMachine {
     }
   }
 
-  async stopCommand(expected: number | null): Promise<boolean> {
+  async stopCommand(expected: number | null, revision: number = 0): Promise<boolean> {
     const prior = this.currentCommand();
     if (expected !== null) {
       if (prior === null || prior.control !== expected || prior.delivery === 'offered') {
         return false;
       }
+    }
+    if (revision > 0) {
+      this.noteRevision(revision);
     }
     this.replace(false);
     this.outstanding = this.outstanding + 1;
@@ -758,6 +843,7 @@ export class ServiceMachine {
     if (previous === null || previous.control !== expected || previous.delivery === 'offered') {
       return false;
     }
+    this.noteRevision(revision);
     this.replace(false);
     this.command = new Command(revision, revision, this.request, 'preparing', true);
     this.publish();
@@ -770,6 +856,7 @@ export class ServiceMachine {
     if (previous === null || previous.control !== expected || previous.delivery === 'offered') {
       return false;
     }
+    this.noteRevision(revision);
     this.replace(true);
     this.command = new Command(revision, revision, this.request, 'preparing', true);
     this.publish();
@@ -798,6 +885,7 @@ export class ServiceMachine {
     ) {
       return false;
     }
+    this.noteRevision(revision);
     const request = this.replace(true);
     const cmd = new Command(revision, expected, request, 'preparing', true);
     this.command = cmd;
@@ -875,25 +963,29 @@ export class ServiceMachine {
   }
 
   collectUsage(): Promise<void> {
-    return this.enqueueUsage((): Promise<void> => this.collectUsageOnce());
+    return this.enqueueUsage((): Promise<void> => this.collectUsageOnce().then((): void => {}));
   }
 
-  private enqueueUsage(work: () => Promise<void>): Promise<void> {
+  private enqueueUsage<T>(work: () => Promise<T>): Promise<T> {
     const next = this.usageChain.then(work, work);
     this.usageChain = next.then((): void => {}, (): void => {});
     return next;
   }
 
-  private async collectUsageOnce(): Promise<void> {
+  private async collectUsageOnce(): Promise<boolean> {
     if (!this.usageEnabled) {
-      return;
+      return false;
     }
+    const epoch = this.usageEpoch;
     try {
       const raw = await this.core.takeUsage();
+      if (!this.usageEnabled || epoch !== this.usageEpoch) {
+        return false;
+      }
       const batch = JSON.parse(raw) as Record<string, Object>;
       const id = batch['id'];
       if (typeof id !== 'number' || (id as number) === 0) {
-        return;
+        return false;
       }
       const keptId = id as number;
       if (keptId !== this.lastUsageKept) {
@@ -908,14 +1000,39 @@ export class ServiceMachine {
           throw new Error(`Unable to keep ${keptId}.json`);
         }
         this.lastUsageKept = keptId;
+        this.trimUsageSpool();
       }
       await this.core.ackUsage(keptId);
-      if (this.events !== null) {
-        this.events.onUsageKept();
+      this.usageKeptPending = true;
+      if (!this.screenOff) {
+        this.flushUsageKept();
       }
+      return true;
     } catch (error) {
       logWarn(`usage collection failed: ${errorMessage(error as Error)}`);
       throw error as Error;
+    }
+  }
+
+  private trimUsageSpool(): void {
+    try {
+      const names = this.listUsage();
+      const excess = names.length - USAGE_SPOOL_LIMIT;
+      for (let i = 0; i < excess; i++) {
+        removeFile(`${this.usageDir}/${names[i]}`);
+      }
+    } catch (error) {
+      logWarn(`unable to trim usage spool: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  private flushUsageKept(): void {
+    if (!this.usageKeptPending) {
+      return;
+    }
+    this.usageKeptPending = false;
+    if (this.events !== null) {
+      this.events.onUsageKept();
     }
   }
 
@@ -928,9 +1045,12 @@ export class ServiceMachine {
   }
 
   private startUsageTimer(): void {
-    if (this.usageTimer !== -1) {
+    const interval = this.screenOff ? USAGE_SCREEN_OFF_INTERVAL_MILLIS : USAGE_INTERVAL_MILLIS;
+    if (this.usageTimer !== -1 && this.usageTimerInterval === interval) {
       return;
     }
+    this.stopUsageTimer();
+    this.usageTimerInterval = interval;
     this.usageTimer = setInterval((): void => {
       if (!this.usageEnabled || this.liveRuntime() === null) {
         this.stopUsageTimer();
@@ -939,7 +1059,7 @@ export class ServiceMachine {
       this.collectUsage().catch((error: Error): void => {
         logWarn(`usage collection failed: ${errorMessage(error)}`);
       });
-    }, USAGE_INTERVAL_MILLIS);
+    }, interval);
   }
 
   private stopUsageTimer(): void {
@@ -947,20 +1067,33 @@ export class ServiceMachine {
       clearInterval(this.usageTimer);
       this.usageTimer = -1;
     }
+    this.usageTimerInterval = -1;
   }
 
   private async flushUsage(): Promise<void> {
     this.stopUsageTimer();
     if (!this.usageEnabled || !this.coreStarted) {
+      this.flushUsageKept();
       return;
     }
     if (!this.tunnelOpen && !this.vpnActive && !this.listenersOpen) {
+      this.flushUsageKept();
       return;
     }
     try {
-      await this.withUsageTimeout(this.collectUsage());
+      await this.withUsageTimeout(this.flushUsageBatches());
     } catch (error) {
       logWarn(`usage flush failed: ${errorMessage(error as Error)}`);
+    }
+    this.flushUsageKept();
+  }
+
+  private async flushUsageBatches(): Promise<void> {
+    for (let i = 0; i < USAGE_LAST_TAKES; i++) {
+      const kept = await this.enqueueUsage((): Promise<boolean> => this.collectUsageOnce());
+      if (!kept) {
+        break;
+      }
     }
   }
 
@@ -1015,16 +1148,28 @@ export class ServiceMachine {
     }
   }
 
-  clearUsage(): void {
+  async clearUsage(): Promise<void> {
     this.stopUsageTimer();
     this.usageEnabled = false;
-    this.core.stopUsage().catch((error: Error): void => {
-      logWarn(`usage.stop failed: ${errorMessage(error)}`);
-    });
+    this.usageKeptPending = false;
+    const epoch = ++this.usageEpoch;
+    await this.enqueueUsage((): Promise<void> => this.clearUsageWork(epoch));
+  }
+
+  private async clearUsageWork(epoch: number): Promise<void> {
+    try {
+      await this.core.stopUsage();
+    } catch (error) {
+      logWarn(`usage.stop failed: ${errorMessage(error as Error)}`);
+    }
+    if (epoch !== this.usageEpoch) {
+      return;
+    }
     try {
       if (fileExists(this.usageDir)) {
         removeDirectory(this.usageDir);
       }
+      this.lastUsageKept = 0;
     } catch (error) {
       logWarn(`unable to clear usage: ${errorMessage(error as Error)}`);
       throw error as Error;
@@ -1037,14 +1182,117 @@ export class ServiceMachine {
     }
   }
 
+  private startScreenWatch(): void {
+    if (this.screenSubscriber !== null) {
+      return;
+    }
+    try {
+      this.screenOff = !power.isActive();
+    } catch (_error) {
+      this.screenOff = false;
+    }
+    const generation = ++this.screenGeneration;
+    const info: commonEventManager.CommonEventSubscribeInfo = {
+      events: [
+        commonEventManager.Support.COMMON_EVENT_SCREEN_OFF,
+        commonEventManager.Support.COMMON_EVENT_SCREEN_ON,
+        commonEventManager.Support.COMMON_EVENT_SCREEN_UNLOCKED,
+        ACTION_DISCONNECT_VPN,
+      ],
+    };
+    commonEventManager.createSubscriber(info).then((subscriber: commonEventManager.CommonEventSubscriber): void => {
+      if (generation !== this.screenGeneration) {
+        try {
+          commonEventManager.unsubscribe(subscriber);
+        } catch (_error) {
+        }
+        return;
+      }
+      try {
+        commonEventManager.subscribe(subscriber, (error: BusinessError, data: commonEventManager.CommonEventData): void => {
+          if (error !== undefined && error !== null) {
+            return;
+          }
+          if (data === undefined || data === null) {
+            return;
+          }
+          this.handleCommonEvent(data.event);
+        });
+        this.screenSubscriber = subscriber;
+      } catch (error) {
+        logWarn(`screen subscribe failed: ${errorMessage(error as Error)}`);
+      }
+    }).catch((error: Error): void => {
+      logWarn(`screen subscriber failed: ${errorMessage(error)}`);
+    });
+  }
+
+  private stopScreenWatch(): void {
+    this.screenGeneration++;
+    const subscriber = this.screenSubscriber;
+    this.screenSubscriber = null;
+    if (subscriber !== null) {
+      try {
+        commonEventManager.unsubscribe(subscriber);
+      } catch (error) {
+        logWarn(`screen unsubscribe failed: ${errorMessage(error as Error)}`);
+      }
+    }
+  }
+
+  private handleCommonEvent(event: string): void {
+    if (event === ACTION_DISCONNECT_VPN) {
+      this.disconnectFromNotification();
+      return;
+    }
+    if (event === commonEventManager.Support.COMMON_EVENT_SCREEN_OFF) {
+      if (!this.screenOff) {
+        this.screenOff = true;
+        this.syncUsageTimer();
+      }
+      return;
+    }
+    if (
+      event === commonEventManager.Support.COMMON_EVENT_SCREEN_ON ||
+      event === commonEventManager.Support.COMMON_EVENT_SCREEN_UNLOCKED
+    ) {
+      const wasOff = this.screenOff;
+      this.screenOff = false;
+      if (wasOff) {
+        this.syncUsageTimer();
+        this.flushUsageKept();
+      }
+    }
+  }
+
+  private disconnectFromNotification(): void {
+    const command = this.currentCommand();
+    if (command === null && !this.request.running && this.runtime === null && this.transition === null) {
+      return;
+    }
+    this.stopCommand(null, 0).then((stopped: boolean): void => {
+      if (!stopped || command === null || this.events === null) {
+        return;
+      }
+      this.events.onStopped(
+        command.revision,
+        command.control !== null ? command.control : command.revision,
+      );
+    }).catch((error: Error): void => {
+      logWarn(`notification disconnect failed: ${errorMessage(error)}`);
+    });
+  }
+
   async shutdown(): Promise<void> {
     this.stopUsageTimer();
+    this.stopScreenWatch();
     this.closeFrameSession();
     if (this.networkObserver !== null) {
       this.networkObserver.stop();
       this.networkObserver = null;
     }
     await this.enqueue((): Promise<void> => this.stopResourcesInternal());
+    this.flushUsageKept();
     this.publish();
     this.core.close();
   }

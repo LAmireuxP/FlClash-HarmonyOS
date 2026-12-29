@@ -51,7 +51,14 @@ abstract interface class NavigationPort {
 
 typedef LogPort = void Function(Log log);
 
+abstract interface class OhosPort {
+  Future<bool> setKnockShare({String? url, String? title});
+
+  Future<bool> haptic(String style);
+}
+
 WindowPort? windowPort;
 TrayPort? trayPort;
 NavigationPort? navigationPort;
 LogPort? logPort;
+OhosPort? ohosPort;

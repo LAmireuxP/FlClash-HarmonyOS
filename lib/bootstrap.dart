@@ -42,6 +42,7 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
+    ohosPort = app;
     final dynamicColor = await _initDynamicColor();
     return _initData(version, dynamicColor);
   }

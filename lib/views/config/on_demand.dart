@@ -291,14 +291,18 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     );
   }
 
-  Widget _buildPrerequisites() {
+  Widget? _buildPrerequisites() {
     final appLocalizations = context.appLocalizations;
+    final items = <Widget>[
+      if (_isAndroid) _buildBatteryOptimizationItem(),
+      if (_needsLocationPermission) _buildLocationPermissionItem(),
+    ];
+    if (items.isEmpty) {
+      return null;
+    }
     return generateSection(
       title: appLocalizations.prerequisites,
-      items: [
-        if (_isAndroid) _buildBatteryOptimizationItem(),
-        if (_needsLocationPermission) _buildLocationPermissionItem(),
-      ],
+      items: items,
       footer: _needsLocationPermission
           ? appLocalizations.locationPermissionDesc
           : null,
@@ -373,12 +377,12 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
   Widget build(BuildContext context) {
     final excludeSSIDs = ref.watch(excludeSSIDsProvider);
     final selectedItems = ref.watch(itemsProvider(key));
+    final prerequisites = _buildPrerequisites();
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverSections(
-            slivers: [SliverToBoxAdapter(child: _buildPrerequisites())],
-          ),
+          if (prerequisites != null)
+            SliverSections(slivers: [SliverToBoxAdapter(child: prerequisites)]),
           SliverPadding(
             padding: context.listInsets.page(),
             sliver: SliverToBoxAdapter(child: _buildExcludeSsidsHeader()),

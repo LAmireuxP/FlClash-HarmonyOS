@@ -1,4 +1,4 @@
-import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
+import { BusinessError, commonEventManager, power } from '@kit.BasicServicesKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { wantAgent, WantAgent } from '@kit.AbilityKit';
 import { WatchHandle } from '../core/CoreClient';
@@ -8,12 +8,13 @@ import {
   TRAFFIC_NOTIFICATION_TITLE,
   trafficNotificationText,
 } from '../managers/TrafficNotification';
-import { PACKAGE_NAME } from '../utils/Protocol';
+import { PACKAGE_NAME, ACTION_DISCONNECT_VPN } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 
 const RECONNECT_DELAY_MILLIS = 1000;
 const ERROR_LOG_INTERVAL_MILLIS = 60_000;
 const WANT_AGENT_REQUEST_CODE = 1;
+const DISCONNECT_REQUEST_CODE = 2;
 const TRAFFIC_SAMPLE_INTERVAL_MILLIS = 3000;
 const INITIAL_PUBLISH_FALLBACK_MILLIS = 350;
 const MIN_PUBLISH_INTERVAL_MILLIS = 2500;
@@ -22,15 +23,19 @@ export class TrafficNotifier {
   private core: CoreOperations;
   private active: boolean = false;
   private onlyProxy: boolean = false;
+  private showStopAction: boolean = true;
+  private stopText: string = '断开';
   private up: number = 0;
   private down: number = 0;
   private lastTitle: string = '';
   private lastText: string = '';
+  private lastActionKey: string = '';
   private lastPublishAt: number = 0;
   private hasPublished: boolean = false;
   private publishSeq: number = 0;
   private slotReady: boolean = false;
   private agent: WantAgent | null = null;
+  private disconnectAgent: WantAgent | null = null;
   private watch: WatchHandle | null = null;
   private watchGeneration: number = 0;
   private fallbackTimer: number = -1;
@@ -48,19 +53,27 @@ export class TrafficNotifier {
     this.core = core;
   }
 
-  start(onlyProxy: boolean): void {
+  start(onlyProxy: boolean, showStopAction: boolean = true, stopText: string = ''): void {
+    const resolvedStop = stopText.trim().length > 0 ? stopText.trim() : '断开';
     if (this.active) {
-      this.update(onlyProxy);
+      this.update(onlyProxy, showStopAction, resolvedStop);
       return;
     }
     this.active = true;
     this.generation++;
     this.onlyProxy = onlyProxy;
+    this.showStopAction = showStopAction;
+    this.stopText = resolvedStop;
     this.up = 0;
     this.down = 0;
-    this.screenOff = false;
+    try {
+      this.screenOff = !power.isActive();
+    } catch (_error) {
+      this.screenOff = false;
+    }
     this.lastTitle = '';
     this.lastText = '';
+    this.lastActionKey = '';
     this.lastPublishAt = 0;
     this.hasPublished = false;
     this.startWatch();
@@ -73,17 +86,25 @@ export class TrafficNotifier {
     this.subscribeScreen();
   }
 
-  update(onlyProxy: boolean): void {
+  update(onlyProxy: boolean, showStopAction: boolean = this.showStopAction, stopText: string = this.stopText): void {
     if (!this.active) {
       return;
     }
-    if (onlyProxy === this.onlyProxy) {
+    const resolvedStop = stopText.trim().length > 0 ? stopText.trim() : '断开';
+    const proxyChanged = onlyProxy !== this.onlyProxy;
+    const actionChanged = showStopAction !== this.showStopAction || resolvedStop !== this.stopText;
+    if (!proxyChanged && !actionChanged) {
       return;
     }
     this.onlyProxy = onlyProxy;
-    if (!this.screenOff) {
+    this.showStopAction = showStopAction;
+    this.stopText = resolvedStop;
+    if (proxyChanged && !this.screenOff) {
       this.stopWatch();
       this.startWatch();
+    }
+    if (actionChanged && this.hasPublished) {
+      this.republish();
     }
   }
 
@@ -95,6 +116,7 @@ export class TrafficNotifier {
     this.clearThrottle();
     this.lastTitle = '';
     this.lastText = '';
+    this.lastActionKey = '';
     this.publishNow(TRAFFIC_NOTIFICATION_TITLE, trafficNotificationText(this.up, this.down));
   }
 
@@ -110,6 +132,7 @@ export class TrafficNotifier {
     this.screenOff = false;
     this.lastTitle = '';
     this.lastText = '';
+    this.lastActionKey = '';
     this.lastPublishAt = 0;
     this.hasPublished = false;
     this.up = 0;
@@ -157,7 +180,8 @@ export class TrafficNotifier {
       if (!this.active || this.generation !== lifecycle || seq !== this.publishSeq) {
         return Promise.resolve();
       }
-      if (title === this.lastTitle && text === this.lastText) {
+      const actionKey = this.showStopAction ? `1:${this.stopText}` : '0';
+      if (title === this.lastTitle && text === this.lastText && actionKey === this.lastActionKey) {
         return Promise.resolve();
       }
       return this.publishNotification(title, text, lifecycle);
@@ -168,7 +192,8 @@ export class TrafficNotifier {
     try {
       await this.ensureSlot();
       const agent = await this.resolveWantAgent();
-      if (agent === null || !this.active) {
+      const disconnectAgent = this.showStopAction ? await this.resolveDisconnectAgent() : null;
+      if (agent === null || !this.active || this.generation !== lifecycle) {
         return;
       }
       const normal: notificationManager.NotificationBasicContent = {
@@ -187,11 +212,18 @@ export class TrafficNotifier {
         wantAgent: agent,
         content: content,
       };
+      if (disconnectAgent !== null) {
+        request.actionButtons = [{
+          title: this.stopText,
+          wantAgent: disconnectAgent,
+        }];
+      }
       await notificationManager.publish(request);
       if (this.active && this.generation === lifecycle) {
         this.hasPublished = true;
         this.lastTitle = title;
         this.lastText = text;
+        this.lastActionKey = this.showStopAction ? `1:${this.stopText}` : '0';
       }
       this.lastError = '';
     } catch (error) {
@@ -203,9 +235,9 @@ export class TrafficNotifier {
     if (this.slotReady) {
       return;
     }
-    this.slotReady = true;
     try {
       await notificationManager.addSlot(notificationManager.SlotType.CONTENT_INFORMATION);
+      this.slotReady = true;
     } catch (_error) {
     }
   }
@@ -236,6 +268,28 @@ export class TrafficNotifier {
       return agent;
     } catch (error) {
       this.reportPublishFailure(`wantAgent failed: ${errorMessage(error as Error)}`);
+      return null;
+    }
+  }
+
+  private async resolveDisconnectAgent(): Promise<WantAgent | null> {
+    if (this.disconnectAgent !== null) {
+      return this.disconnectAgent;
+    }
+    try {
+      const info: wantAgent.WantAgentInfo = {
+        wants: [{
+          action: ACTION_DISCONNECT_VPN,
+        }],
+        actionType: wantAgent.OperationType.SEND_COMMON_EVENT,
+        requestCode: DISCONNECT_REQUEST_CODE,
+        actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG],
+      };
+      const agent = await wantAgent.getWantAgent(info);
+      this.disconnectAgent = agent;
+      return agent;
+    } catch (error) {
+      this.reportPublishFailure(`disconnect wantAgent failed: ${errorMessage(error as Error)}`);
       return null;
     }
   }

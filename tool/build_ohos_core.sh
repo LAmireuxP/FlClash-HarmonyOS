@@ -4,6 +4,29 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+ensure_ca_bundle() {
+  local bundle="$root/concord/assets/ca-certificates.crt"
+  if [[ -s "$bundle" ]] && grep -q 'BEGIN CERTIFICATE' "$bundle"; then
+    return
+  fi
+  echo "Fetching the Mozilla CA bundle into concord/assets/ca-certificates.crt" >&2
+  mkdir -p "$(dirname "$bundle")"
+  local tmp="${bundle}.tmp"
+  if ! curl -fsSL --retry 3 -o "$tmp" "https://curl.se/ca/cacert.pem"; then
+    rm -f "$tmp"
+    echo "unable to download the CA bundle" >&2
+    exit 1
+  fi
+  if [[ ! -s "$tmp" ]] || ! grep -q 'BEGIN CERTIFICATE' "$tmp"; then
+    rm -f "$tmp"
+    echo "the downloaded CA bundle is empty or invalid" >&2
+    exit 1
+  fi
+  mv "$tmp" "$bundle"
+}
+
+ensure_ca_bundle
+
 arch="arm64"
 while [[ $# -gt 0 ]]; do
   case "$1" in

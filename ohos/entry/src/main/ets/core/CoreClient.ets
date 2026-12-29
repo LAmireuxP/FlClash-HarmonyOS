@@ -171,6 +171,7 @@ export class CoreClient {
       const id = opened['sub'] as number;
       if (closed) {
         live.endings.delete(callId);
+        this.cancelId(live, callId);
         return;
       }
       const snapshot = opened['snapshot'];
@@ -193,8 +194,9 @@ export class CoreClient {
       if (closed) {
         live.watches.delete(id);
         live.endings.delete(callId);
+        this.cancelId(live, callId);
       }
-    });
+    }, (): boolean => closed);
     call.promise.catch((error: Error): void => {
       logWarn(`${method} failed: ${errorMessage(error)}`);
       lose();
@@ -247,8 +249,13 @@ export class CoreClient {
 
   private expire(call: CoreCall, method: string, millis: number): void {
     const timer = setTimeout((): void => {
-      if (call.session !== null) {
-        call.session.pending.delete(call.id);
+      const live = call.session;
+      if (live !== null) {
+        const entry = live.pending.get(call.id);
+        if (entry !== undefined) {
+          live.pending.delete(call.id);
+          entry.reject(new CoreCallError('timeout', `${method} did not answer in ${millis} ms`));
+        }
       }
       this.cancel(call);
     }, millis);
@@ -264,7 +271,14 @@ export class CoreClient {
     if (live === null || live.ended) {
       return;
     }
-    const cancelParams: Record<string, Object> = { 'id': call.id };
+    this.cancelId(live, call.id);
+  }
+
+  private cancelId(live: CoreSession, id: number): void {
+    if (live.ended) {
+      return;
+    }
+    const cancelParams: Record<string, Object> = { 'id': id };
     this.notify(live, '$/cancel', cancelParams);
   }
 
@@ -273,6 +287,7 @@ export class CoreClient {
     params: Object | null,
     onLost: (() => void) | null = null,
     onResult: ((live: CoreSession, id: number, result: Record<string, Object>) => void) | null = null,
+    cancelled: (() => boolean) | null = null,
   ): CoreCall {
     const id = ++this.nextId;
     let resolve_: (value: Object | null) => void = (_value: Object | null): void => {};
@@ -285,14 +300,18 @@ export class CoreClient {
     const call = new CoreCall(id, live, promise);
     if (live === null) {
       this.ensureReady().then((ready: CoreSession): void => {
+        if (cancelled !== null && cancelled()) {
+          reject_(new CoreCallError('cancelled', `${method} was cancelled`));
+          return;
+        }
         call.session = ready;
-        this.dispatch(ready, id, method, params, promise, resolve_, reject_, onLost, onResult);
+        this.dispatch(ready, id, method, params, promise, resolve_, reject_, onLost, onResult, cancelled);
       }).catch((error: CoreCallError): void => {
         reject_(error);
       });
       return call;
     }
-    this.dispatch(live, id, method, params, promise, resolve_, reject_, onLost, onResult);
+    this.dispatch(live, id, method, params, promise, resolve_, reject_, onLost, onResult, cancelled);
     return call;
   }
 
@@ -306,7 +325,12 @@ export class CoreClient {
     reject_: (error: CoreCallError) => void,
     onLost: (() => void) | null,
     onResult: ((live: CoreSession, id: number, result: Record<string, Object>) => void) | null,
+    cancelled: (() => boolean) | null = null,
   ): void {
+    if (cancelled !== null && cancelled()) {
+      reject_(new CoreCallError('cancelled', `${method} was cancelled`));
+      return;
+    }
     if (live.ended) {
       reject_(new CoreCallError('unavailable', 'the session was lost'));
       return;

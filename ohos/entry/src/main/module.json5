@@ -22,6 +22,12 @@
         "startWindowIcon": "$media:icon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
+          }
+        ],
         "skills": [
           {
             "entities": [
@@ -92,6 +98,14 @@
           ],
           "when": "inuse"
         }
+      },
+      {
+        "name": "ohos.permission.ACCESS_CERT_MANAGER",
+        "reason": "$string:permission_reason_access_cert_manager"
+      },
+      {
+        "name": "ohos.permission.VIBRATE",
+        "reason": "$string:permission_reason_vibrate"
       }
     ]
   }

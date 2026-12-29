@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -225,6 +226,6 @@ class FlagGlobePainter extends CustomPainter {
   @override
   bool shouldRepaint(FlagGlobePainter oldDelegate) =>
       globe != oldDelegate.globe ||
-      shadows != oldDelegate.shadows ||
+      !listEquals(shadows, oldDelegate.shadows) ||
       devicePixelRatio != oldDelegate.devicePixelRatio;
 }

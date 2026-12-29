@@ -65,6 +65,9 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   // The page of a dropped group still holds its controller until this frame
   // unmounts it.
   void _pruneScrollControllers(List<Group> groups) {
+    if (groups.isEmpty) {
+      return;
+    }
     final names = {for (final group in groups) group.name};
     final dropped = [
       for (final entry in _scrollControllers.entries)

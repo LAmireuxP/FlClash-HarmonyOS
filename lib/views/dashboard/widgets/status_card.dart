@@ -4,7 +4,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/appearance/appearance.dart';
-import 'package:fl_clash/ui/appearance/liquid_motion.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -83,30 +82,35 @@ class StatusCard extends ConsumerWidget {
     final button = _buttonOf(style, density);
     final shape = AppShape.all(dashboardCardRadius(density));
     final header = StatusCardHeader(running: running, suspended: suspended);
+    final backdrop = switch (style) {
+      StatusCardStyle.classic => _cookieOf(density, running: animate),
+      StatusCardStyle.bloom => GlowBackdrop(
+        running: animate,
+        centerFromEnd: button.end + button.slot / 2,
+        buttonSize: button.size,
+      ),
+    };
     final content = Stack(
       children: [
         Positioned.fill(
           child: ClipRSuperellipse(
             borderRadius: AppRadius.all(dashboardCardRadius(density)),
-            child: switch (style) {
-              StatusCardStyle.classic => _cookieOf(density, running: animate),
-              StatusCardStyle.bloom => GlowBackdrop(
-                running: animate,
-                centerFromEnd: button.end + button.slot / 2,
-                buttonSize: button.size,
-              ),
-            },
+            child: context.isLiquid
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      backdrop,
+                      IgnorePointer(
+                        child: _StatusAuraGlow(
+                          running: animate,
+                          centerFromEnd: button.end + button.slot / 2,
+                        ),
+                      ),
+                    ],
+                  )
+                : backdrop,
           ),
         ),
-        if (context.isLiquid)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: _StatusAuraGlow(
-                running: animate,
-                centerFromEnd: button.end + button.slot / 2,
-              ),
-            ),
-          ),
         Row(
           spacing: metrics.gap,
           children: [
@@ -173,15 +177,18 @@ class _StatusAuraGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = context.colorScheme.primary;
+    final textDirection = Directionality.of(context);
     return RepaintBoundary(
-      child: AuraBreath(
-        active: running,
-        staticValue: 0.5,
-        builder: (context, t) => CustomPaint(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: running ? 1 : 0),
+        duration: context.motionDuration(const Duration(milliseconds: 600)),
+        curve: Curves.easeInOut,
+        builder: (context, value, _) => CustomPaint(
           painter: _StatusGlowPainter(
             color: color,
-            alpha: running ? 0.35 + 0.27 * t : 0,
+            alpha: 0.35 * value + 0.27 * value * value,
             centerFromEnd: centerFromEnd,
+            textDirection: textDirection,
           ),
         ),
       ),
@@ -194,18 +201,23 @@ class _StatusGlowPainter extends CustomPainter {
     required this.color,
     required this.alpha,
     required this.centerFromEnd,
+    required this.textDirection,
   });
 
   final Color color;
   final double alpha;
   final double centerFromEnd;
+  final TextDirection textDirection;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (alpha <= 0 || size.isEmpty) {
       return;
     }
-    final center = Offset(size.width - centerFromEnd, size.height / 2);
+    final centerX = textDirection == TextDirection.rtl
+        ? centerFromEnd
+        : size.width - centerFromEnd;
+    final center = Offset(centerX, size.height / 2);
     final radius = math.max(size.width, size.height) * 0.55;
     final rect = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
@@ -227,7 +239,8 @@ class _StatusGlowPainter extends CustomPainter {
   bool shouldRepaint(_StatusGlowPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.alpha != alpha ||
-      oldDelegate.centerFromEnd != centerFromEnd;
+      oldDelegate.centerFromEnd != centerFromEnd ||
+      oldDelegate.textDirection != textDirection;
 }
 
 /// The title the status card opens with, beside the tunnel's state.

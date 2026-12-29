@@ -18,6 +18,7 @@ import 'slot_sheet.dart';
 import 'status_settings.dart';
 import 'style.dart';
 import 'widget_registry.dart';
+import 'widgets/card.dart';
 import 'widgets/widgets.dart';
 
 const _maxColumnWidth = 440.0;
@@ -219,6 +220,20 @@ class _DesktopDashboard extends ConsumerWidget {
   final bool editing;
   final VoidCallback onDone;
 
+  Widget _cardRow(List<(int, Widget)> cards, double Function(int) span) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: gap,
+    children: [
+      for (final (index, (columns, card)) in cards.indexed)
+        SizedBox(
+          width: span(columns),
+          child: RepaintBoundary(
+            child: DashboardCardOrder(order: index, child: card),
+          ),
+        ),
+    ],
+  );
+
   /// Of the fixed cards only the status card changes in an edit, so stays lit.
   Widget _topRow(Widget Function(List<(int, Widget)> cards) row) => row([
     (2, AbsorbPointer(absorbing: editing, child: const StatusCard())),
@@ -307,17 +322,7 @@ class _DesktopDashboard extends ConsumerWidget {
           end: base.end + inset,
         );
         double span(int columns) => column * columns + gap * (columns - 1);
-        Widget row(List<(int, Widget)> cards) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: gap,
-          children: [
-            for (final (columns, card) in cards)
-              SizedBox(
-                width: span(columns),
-                child: RepaintBoundary(child: card),
-              ),
-          ],
-        );
+        Widget row(List<(int, Widget)> cards) => _cardRow(cards, span);
         Widget fixed(double height, Widget child) => _Dimmed(
           dimmed: editing,
           child: SizedBox(height: height, child: child),

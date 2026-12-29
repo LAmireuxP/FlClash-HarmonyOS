@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/appearance/appearance.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
@@ -87,6 +88,7 @@ class OutboundModeCard extends ConsumerWidget {
                       outer: _outer,
                       inner: 12,
                       background: tone,
+                      glass: context.isLiquid,
                       semanticLabel: item.label,
                       onTap: () => changeOutboundMode(ref, item),
                       builder: (foreground) => SizedBox(
@@ -180,6 +182,7 @@ class OutboundModeBar extends ConsumerWidget {
                               outer: outer,
                               inner: 10,
                               background: DashboardColors.of(context).tone,
+                              glass: context.isLiquid,
                               semanticLabel: item.label,
                               onTap: () => changeOutboundMode(ref, item),
                               builder: (foreground) => Row(

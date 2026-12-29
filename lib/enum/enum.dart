@@ -1174,7 +1174,7 @@ enum MitmList {
   const MitmList(this.key);
 }
 
-enum MitmTrust { notGenerated, notInstalled, untrusted, ready }
+enum MitmTrust { notGenerated, notInstalled, untrusted, manualRequired, ready }
 
 enum MitmInstallOutcome { installed, untilReboot, prompted, saved }
 

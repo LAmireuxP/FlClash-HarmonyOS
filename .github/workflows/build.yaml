@@ -31,6 +31,7 @@ jobs:
   dart:
     name: Dart
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
         run: bash tool/hooks/test.sh
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
@@ -53,14 +54,15 @@ jobs:
 
       - &setup-ohos-sdk
         name: Setup OpenHarmony SDK
-        uses: ErBWs/setup-ohos@v2.0.0
+        uses: ErBWs/setup-ohos@4dbb63025116eb6165ceac58a4bf47cbdc5ac721
         with:
           version: ${{ env.SDK_VERSION }}
           cache: true
 
       - &setup-flutter-ohos
         name: Setup Flutter With OpenHarmony
-        uses: tljk/flutter-action@main
+        # main as of 2026-12-30; pin the SHA because the branch is mutable.
+        uses: tljk/flutter-action@f53f6034f7af1d37513c7e6a84f763cc0fd1ad74
         with:
           channel: ${{ env.FLUTTER_BRANCH }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -96,6 +98,7 @@ jobs:
   plugins:
     name: Plugins
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -121,12 +124,13 @@ jobs:
   rust:
     name: Rust
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: |
             services/helper
@@ -151,6 +155,7 @@ jobs:
   rust-core:
     name: Rust core
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
       CONCORD_REQUIRE_APP_TREE: '1'
@@ -164,13 +169,13 @@ jobs:
         run: bash tool/apply_ohos_patches.sh concord
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: concord
           save-if: ${{ env.BRANCH_CACHE }}
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908
         with:
           tool: cargo-deny@0.20.2
 
@@ -198,7 +203,7 @@ jobs:
         run: cargo run -p xtask -- check-layers
 
       - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
 
       - name: Check the config the app sends
         run: dart tool/check_sent_config.dart
@@ -214,6 +219,7 @@ jobs:
   rust-ohos:
     name: Rust concord-ohos
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       CARGO_TERM_COLOR: always
     steps:
@@ -225,12 +231,19 @@ jobs:
       - name: Apply OHOS patches
         run: bash tool/apply_ohos_patches.sh concord
 
+      - name: Fetch CA certificates
+        shell: bash
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
       - name: Install the OHOS Rust target
         working-directory: concord
         run: rustup target add aarch64-unknown-linux-ohos
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: concord
           key: concord-ohos
@@ -241,10 +254,20 @@ jobs:
       - name: Build concord-ohos
         run: bash tool/build_ohos_core.sh --arch arm64
 
+      - name: Upload concord-ohos
+        uses: actions/upload-artifact@v4
+        with:
+          name: libconcord-ohos-arm64
+          path: |
+            ohos/core/libs/arm64-v8a/libconcord.so
+            ohos/entry/libs/arm64-v8a/libconcord.so
+          if-no-files-found: error
+
   ohos:
     name: HarmonyOS HAP
     needs: [dart, plugins, rust, rust-core, rust-ohos]
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -254,18 +277,40 @@ jobs:
       - name: Apply OHOS patches
         run: bash tool/apply_ohos_patches.sh
 
+      - name: Download concord-ohos
+        uses: actions/download-artifact@v4
+        with:
+          name: libconcord-ohos-arm64
+          path: ohos
+
       - name: Install the OHOS Rust target
         run: |
           (cd concord && rustup target add aarch64-unknown-linux-ohos)
           rustup target add aarch64-unknown-linux-ohos
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: concord
+          workspaces: |
+            concord
+            plugins/native/rust
           key: concord-ohos
           cache-directories: .dart_tool/hooks_runner
           save-if: ${{ env.BRANCH_CACHE }}
+
+      - name: Cache ohpm
+        uses: actions/cache@v4
+        with:
+          path: ~/.ohpm
+          key: ohpm-${{ runner.os }}-${{ hashFiles('ohos/**/oh-package.json5', 'ohos/oh-package.json5') }}
+          restore-keys: ohpm-${{ runner.os }}-
+
+      - name: Cache hvigor
+        uses: actions/cache@v4
+        with:
+          path: ~/.hvigor
+          key: hvigor-${{ runner.os }}-${{ hashFiles('ohos/**/oh-package.json5', 'ohos/**/build-profile.json5') }}
+          restore-keys: hvigor-${{ runner.os }}-
 
       - *setup-ohos-sdk
       - *setup-flutter-ohos
@@ -287,27 +332,39 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          build="$(date -u +%Y%m%d%H)"
-          sed -i "s/^version: .*/version: ${version}+${build}/" pubspec.yaml
-          python3 - "$version" "$build" <<'PY'
+          version="${version%%+*}"
+          python3 - "$version" <<'PY'
+          import datetime
+          import os
           import re
           import sys
           from pathlib import Path
 
-          version, build = sys.argv[1], sys.argv[2]
-          path = Path('ohos/AppScope/app.json5')
-          text = path.read_text(encoding='utf-8')
+          version = sys.argv[1]
+          app = Path('ohos/AppScope/app.json5')
+          text = app.read_text(encoding='utf-8')
+          current = re.search(r'"versionCode"\s*:\s*(\d+)', text)
+          existing = int(current.group(1)) if current else 0
+          today = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')
+          attempt = min(max(int(os.environ.get('GITHUB_RUN_ATTEMPT', '1')), 1), 99)
+          candidate = int(today) * 100 + attempt
+          build = max(existing + 1, candidate)
           text, names = re.subn(r'("versionName"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text)
           text, codes = re.subn(r'("versionCode"\s*:\s*)\d+', rf'\g<1>{build}', text)
           if names != 1 or codes != 1:
               raise SystemExit('could not update ohos/AppScope/app.json5')
-          path.write_text(text, encoding='utf-8')
+          app.write_text(text, encoding='utf-8')
+          pubspec = Path('pubspec.yaml')
+          pubspec.write_text(
+              re.sub(r'^version: .*$', f'version: {version}+{build}', pubspec.read_text(encoding='utf-8'), flags=re.MULTILINE),
+              encoding='utf-8',
+          )
           PY
 
       - name: Build HAP
         env:
-          APP_ENV: stable
-        run: bash tool/build_ohos.sh --env "$APP_ENV"
+          APP_ENV: ${{ env.IS_STABLE == 'true' && 'stable' || 'pre' }}
+        run: bash tool/build_ohos.sh --skip-core --env "$APP_ENV"
 
       - name: Upload HAP
         uses: actions/upload-artifact@v4
@@ -321,6 +378,7 @@ jobs:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs: [ohos]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -337,7 +395,7 @@ jobs:
           sha256sum *.hap > SHA256SUMS
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           files: ./dist/*
           generate_release_notes: true

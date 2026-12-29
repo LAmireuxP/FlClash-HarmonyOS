@@ -4092,6 +4092,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mitmTrustNotInstalled => '未安装';
 
   @override
+  String get mitmTrustManual => '已手动安装';
+
+  @override
+  String get mitmCertificateOhosTip =>
+      '点击「安装证书」可直接拉起鸿蒙系统证书安装，或在 设置 › 隐私和安全 › 证书管理 中手动导入并信任。若系统未自动识别信任状态，可开启“本机未信任时也解密”。';
+
+  @override
   String get mitmTrustChecking => '正在检查…';
 
   @override
@@ -5134,4 +5141,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get interfaceStyleLiquid => '液态光感';
+
+  @override
+  String get shareLink => '系统分享链接';
+
+  @override
+  String get shareFile => '系统分享配置文件';
+
+  @override
+  String get shareCertificate => '分享证书';
+
+  @override
+  String get systemVpnSettings => '系统 VPN 设置';
+
+  @override
+  String get batteryOptimizationSettings => '电池优化设置';
 }

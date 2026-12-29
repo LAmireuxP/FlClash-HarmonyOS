@@ -1269,6 +1269,8 @@
   "mitmTrustReady": "已信任",
   "mitmTrustUntrusted": "未完全信任",
   "mitmTrustNotInstalled": "未安装",
+  "mitmTrustManual": "已手动安装",
+  "mitmCertificateOhosTip": "点击「安装证书」可直接拉起鸿蒙系统证书安装，或在 设置 › 隐私和安全 › 证书管理 中手动导入并信任。若系统未自动识别信任状态，可开启“本机未信任时也解密”。",
   "mitmTrustChecking": "正在检查…",
   "mitmCertificateAndroidReadyTip": "只有信任用户证书的应用（多为浏览器）会被解密。",
   "mitmAndroidRootDesc": "未 root 时只解密信任用户证书的应用。",
@@ -1567,5 +1569,10 @@
   "mitmTrustNotGenerated": "未生成",
   "interfaceStyle": "界面风格",
   "interfaceStyleClassic": "原生经典",
-  "interfaceStyleLiquid": "液态光感"
+  "interfaceStyleLiquid": "液态光感",
+  "shareLink": "系统分享链接",
+  "shareFile": "系统分享配置文件",
+  "shareCertificate": "分享证书",
+  "systemVpnSettings": "系统 VPN 设置",
+  "batteryOptimizationSettings": "电池优化设置"
 }

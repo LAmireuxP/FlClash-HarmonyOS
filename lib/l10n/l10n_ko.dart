@@ -4209,6 +4209,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mitmTrustNotInstalled => '설치되지 않음';
 
   @override
+  String get mitmTrustManual => '직접 추가됨';
+
+  @override
+  String get mitmCertificateOhosTip =>
+      '인증서 설치를 눌러 HarmonyOS 인증서 설치 화면을 열거나 설정 › 개인정보 및 보안 › 인증서 관리에서 직접 가져와 신뢰하세요. 신뢰 상태가 자동으로 감지되지 않으면 \'로컬 신뢰 없이 복호화\'를 켜세요.';
+
+  @override
   String get mitmTrustChecking => '확인 중…';
 
   @override
@@ -5269,4 +5276,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get interfaceStyleLiquid => '리퀴드 오라';
+
+  @override
+  String get shareLink => '링크 공유';
+
+  @override
+  String get shareFile => '설정 파일 공유';
+
+  @override
+  String get shareCertificate => '인증서 공유';
+
+  @override
+  String get systemVpnSettings => '시스템 VPN 설정';
+
+  @override
+  String get batteryOptimizationSettings => '배터리 최적화 설정';
 }

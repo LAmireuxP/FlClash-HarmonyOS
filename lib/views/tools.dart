@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -84,6 +86,8 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         if (system.isDesktop) const _HotkeyItem(),
         const _BackupItem(),
         const _GeneralItem(),
+        if (system.isOhos) const _OhosVpnSettingsItem(),
+        if (system.isOhos) const _OhosBatterySettingsItem(),
       ],
     );
   }
@@ -214,6 +218,38 @@ class _GeneralItem extends StatelessWidget {
       leading: const GlyphIcon(AppGlyphs.settings),
       title: Text(context.appLocalizations.general),
       widget: const GeneralView(),
+    );
+  }
+}
+
+class _OhosVpnSettingsItem extends ConsumerWidget {
+  const _OhosVpnSettingsItem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.vpn),
+      title: Text(context.appLocalizations.systemVpnSettings),
+      trailing: const GlyphIcon(Glyphs.chevronForward),
+      onTap: () => unawaited(
+        ref.read(systemActionProvider.notifier).openSystemSettings('vpn'),
+      ),
+    );
+  }
+}
+
+class _OhosBatterySettingsItem extends ConsumerWidget {
+  const _OhosBatterySettingsItem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.bolt),
+      title: Text(context.appLocalizations.batteryOptimizationSettings),
+      trailing: const GlyphIcon(Glyphs.chevronForward),
+      onTap: () => unawaited(
+        ref.read(systemActionProvider.notifier).openSystemSettings('battery'),
+      ),
     );
   }
 }

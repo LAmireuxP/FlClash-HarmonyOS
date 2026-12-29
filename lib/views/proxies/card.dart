@@ -139,7 +139,9 @@ class ProxyCard extends ConsumerWidget {
     final delayText = _DelayText(
       proxy: proxy,
       testUrl: testUrl,
-      alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
+      alignment: isLoose
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
     );
     final proxyNameText = _buildProxyNameText(context);
     final typeStyle = AppTextStyle.footnote
@@ -198,7 +200,6 @@ class ProxyCard extends ConsumerWidget {
           radius: AppCorner.lg,
           fill: liquid ? const Color(0x00000000) : null,
           enterActionsOnRight: true,
-          key: key,
           onPressed: () => _handleSelect(ref),
           isSelected: inUse,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -319,7 +320,7 @@ class _DelayText extends ConsumerStatefulWidget {
 
   final Proxy proxy;
   final String? testUrl;
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
 
   @override
   ConsumerState<_DelayText> createState() => _DelayTextState();

@@ -91,91 +91,15 @@ class _StartPressState extends ConsumerState<_StartPress> {
 }
 
 class _LiquidStartShell extends StatelessWidget {
-  const _LiquidStartShell({
-    required this.size,
-    required this.running,
-    required this.child,
-  });
+  const _LiquidStartShell({required this.size, required this.child});
 
   final double size;
-  final bool running;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!context.isLiquid) {
-      return child;
-    }
-    final colorScheme = context.colorScheme;
-    final glass = LiquidGlassScope.of(context);
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          if (glass)
-            LiquidGlass(
-              style: LiquidGlassStyle.regular(
-                colorScheme,
-              ).copyWith(tint: colorScheme.primary.withValues(alpha: 0.16)),
-              borderRadius: AppRadius.full,
-              child: SizedBox.square(dimension: size * 1.06),
-            ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: AuraBreath(
-                  active: running,
-                  staticValue: 0.5,
-                  builder: (context, t) => CustomPaint(
-                    painter: _BreathGlowPainter(
-                      color: colorScheme.primary,
-                      alpha: running ? 0.35 + 0.27 * t : 0,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
+    return SizedBox.square(dimension: size, child: child);
   }
-}
-
-class _BreathGlowPainter extends CustomPainter {
-  const _BreathGlowPainter({required this.color, required this.alpha});
-
-  final Color color;
-  final double alpha;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (alpha <= 0 || size.isEmpty) {
-      return;
-    }
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide * 0.72;
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: alpha * 0.6),
-            color.withValues(alpha: alpha * 0.22),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0, 0.55, 1],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BreathGlowPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.alpha != alpha;
 }
 
 /// A circle with a play glyph while stopped that grows the cookie-9 of a
@@ -260,7 +184,6 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
               .transform(t);
           return _LiquidStartShell(
             size: size,
-            running: widget.running,
             child: CustomPaint(
               painter: _MorphPainter(
                 progress: progress,
@@ -296,6 +219,9 @@ class _MorphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
     final path = _morphPath(progress);
     canvas
       ..save()
@@ -424,7 +350,6 @@ class _BloomStartToggleState extends State<BloomStartToggle>
           final disc = _layerAt(time, _discDelay);
           return _LiquidStartShell(
             size: size,
-            running: widget.running,
             child: CustomPaint(
               painter: _BloomPainter(
                 cookie: _layerAt(time),
@@ -486,6 +411,9 @@ class _BloomPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
     final center = size.center(Offset.zero);
     final path = _morphPath(cookie);
     final extent =
@@ -530,8 +458,9 @@ class _BloomPainter extends CustomPainter {
                 ],
                 stops: const [0, 0.82, 0.96, 1],
               ).createShader(discRect),
-          )
-          ..drawCircle(
+          );
+        if (radius > 0.5) {
+          canvas.drawCircle(
             center,
             radius - 0.5,
             Paint()
@@ -539,6 +468,7 @@ class _BloomPainter extends CustomPainter {
               ..strokeWidth = 1
               ..color = const Color(0x16FFFFFF),
           );
+        }
       } else {
         canvas
           ..drawCircle(

@@ -21,6 +21,7 @@ import 'layout.dart';
 import 'status_settings.dart';
 import 'style.dart';
 import 'widget_registry.dart';
+import 'widgets/card.dart';
 
 // The iOS home screen's: Home screen edit mode in .agents/ios-measurements.md.
 const _touchLiftDelay = Duration(milliseconds: 100);
@@ -609,7 +610,7 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
           heldOffset: _heldOffset,
           raised: _raised,
           children: [
-            for (final card in _cards)
+            for (final (index, card) in _cards.indexed)
               DashboardFlowChild(
                 key: ValueKey(card),
                 card: card,
@@ -625,12 +626,18 @@ class _DashboardFlowState extends ConsumerState<DashboardFlow>
                               ? card.gridShape(density)
                               : phoneShape,
                           onSettled: () => _settle(card),
-                          child: _editable(card),
+                          child: DashboardCardOrder(
+                            order: index,
+                            child: _editable(card),
+                          ),
                         ),
                       )
                     : Padding(
                         padding: DashboardEditBadge.room,
-                        child: widget.cardBuilder(card, editing: false),
+                        child: DashboardCardOrder(
+                          order: index,
+                          child: widget.cardBuilder(card, editing: false),
+                        ),
                       ),
               ),
           ],

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_trust.dart';
@@ -8,12 +9,14 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' show join;
 
 Future<bool> ensureMitmCertificate(MitmCa ca, String title) async {
   final certificate = await globalState.loadingRun(
@@ -35,6 +38,7 @@ String? mitmTrustLabel(
     MitmTrust.ready => appLocalizations.mitmTrustReady,
     MitmTrust.untrusted => appLocalizations.mitmTrustUntrusted,
     MitmTrust.notInstalled => appLocalizations.mitmTrustNotInstalled,
+    MitmTrust.manualRequired => appLocalizations.mitmTrustManual,
     MitmTrust.notGenerated => appLocalizations.mitmTrustNotGenerated,
     null => null,
   };
@@ -156,6 +160,11 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
       return check?.systemStore == true
           ? null
           : appLocalizations.mitmCertificateAndroidReadyTip;
+    }
+    if (system.isOhos) {
+      return check?.trust == MitmTrust.ready
+          ? null
+          : appLocalizations.mitmCertificateOhosTip;
     }
     if (check?.trust == MitmTrust.ready) {
       return null;
@@ -336,6 +345,20 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
     }
   }
 
+  Future<void> _share(BuildContext context, MitmCertificate certificate) async {
+    final appLocalizations = context.appLocalizations;
+    final systemAction = ref.read(systemActionProvider.notifier);
+    await globalState.safeRun<bool>(() async {
+      final cache = await appPath.cacheDir.future;
+      final shareDir = Directory(join(cache.path, 'share'));
+      await shareDir.create(recursive: true);
+      final fileName = mitmSavedFileName(certificate);
+      final target = File(join(shareDir.path, fileName));
+      await target.writeAsBytes(utf8.encode(certificate.pem), flush: true);
+      return systemAction.shareFile(path: target.path, title: fileName);
+    }, title: appLocalizations.shareCertificate);
+  }
+
   Future<void> _regenerate(
     BuildContext context,
     WidgetRef ref, {
@@ -376,7 +399,7 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
       if (!context.mounted) {
         return;
       }
-      if (isAndroid) {
+      if (isAndroid || system.isOhos) {
         final open = await dialogs.showMessage(
           message: TextSpan(
             text: appLocalizations.mitmRemoveOldCertificateTip(old.subject),
@@ -431,7 +454,11 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
     final appLocalizations = context.appLocalizations;
     final danger = TextStyle(color: context.colorScheme.error);
     final installable = switch (trust.value) {
-      MitmTrustCheck(trust: MitmTrust.notInstalled || MitmTrust.untrusted) =>
+      MitmTrustCheck(
+        trust: MitmTrust.notInstalled ||
+            MitmTrust.untrusted ||
+            MitmTrust.manualRequired,
+      ) =>
         canTrust,
       MitmTrustCheck(
         trust: MitmTrust.ready,
@@ -466,6 +493,34 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
           ),
         ],
       ),
+      if (system.isOhos)
+        generateSection(
+          items: [
+            ListItem.toggle(
+              leading: const GlyphIcon(AppGlyphs.lockOpen),
+              title: Text(appLocalizations.decryptUntrusted),
+              value: ref.watch(
+                patchClashConfigProvider.select(
+                  (state) => state.mitm.decryptUntrusted,
+                ),
+              ),
+              onChanged: (value) => ref
+                  .read(patchClashConfigProvider.notifier)
+                  .update(
+                    (state) => state.copyWith(
+                      mitm: state.mitm.copyWith(decryptUntrusted: value),
+                    ),
+                  ),
+            ),
+            ListItem(
+              title: Text(appLocalizations.openSettings),
+              trailing: const GlyphIcon(Glyphs.chevronForward),
+              onTap: () => ref
+                  .read(systemActionProvider.notifier)
+                  .openCertificateSettings(userCredentials: true),
+            ),
+          ],
+        ),
       generateSection(
         items: [
           if (installable)
@@ -477,6 +532,11 @@ class _MitmCertificateSheetState extends ConsumerState<MitmCertificateSheet>
             title: Text(appLocalizations.exportCertificate),
             onTap: () => _export(context, certificate),
           ),
+          if (system.isOhos)
+            ListItem(
+              title: Text(appLocalizations.shareCertificate),
+              onTap: () => _share(context, certificate),
+            ),
         ],
       ),
       generateSection(

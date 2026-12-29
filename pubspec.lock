@@ -852,7 +852,7 @@ packages:
     dependency: "direct overridden"
     description:
       path: native_toolchain_rust
-      ref: main
+      ref: cfc07e04934a9034bd820ae988846505698203fc
       resolved-ref: cfc07e04934a9034bd820ae988846505698203fc
       url: "https://github.com/tljk/native_toolchain_rust.git"
     source: git
@@ -877,7 +877,7 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/package_info_plus/package_info_plus"
-      ref: main
+      ref: "74b7201c76f6f410624736770b3d658500cf2dde"
       resolved-ref: "74b7201c76f6f410624736770b3d658500cf2dde"
       url: "https://github.com/tljk/plus_plugins.git"
     source: git
@@ -1309,7 +1309,7 @@ packages:
     dependency: "direct dev"
     description:
       path: sqlite3
-      ref: main
+      ref: "1201bc616db88f650dd1a77f69df134b7c9c16ea"
       resolved-ref: "1201bc616db88f650dd1a77f69df134b7c9c16ea"
       url: "https://github.com/tljk/sqlite3.dart"
     source: git

@@ -183,6 +183,9 @@ class LiveStatusRoute extends PopupRoute<void>
 
   @override
   AlertScaleOrigin get scaleOrigin => (context, size) {
+    if (size.isEmpty) {
+      return Alignment.center;
+    }
     final center = _placementOf(context, size, anchor: anchor).front.center;
     return Alignment(
       center.dx / size.width * 2 - 1,

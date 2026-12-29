@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
@@ -45,17 +46,7 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
         if (isExists) {
           continue;
         }
-        final asset = 'assets/data/$geoFileName';
-        // rootBundle inflates the asset on the platform thread, which Android
-        // shares with the UI: the files stall frames for over 100 ms.
-        final appSource = app;
-        if (system.isAndroid && appSource != null) {
-          await appSource.extractAsset(asset, geoFile.path);
-          continue;
-        }
-        final data = await rootBundle.load(asset);
-        final List<int> bytes = data.buffer.asUint8List();
-        await geoFile.writeAsBytes(bytes, flush: true);
+        await _installGeoAsset(geoFileName, geoFile);
       }
     } catch (e) {
       commonPrint.log(
@@ -63,6 +54,67 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
         logLevel: LogLevel.error,
       );
       rethrow;
+    }
+  }
+
+  static Future<void> _installGeoAsset(String geoFileName, File geoFile) async {
+    final gzAsset = 'assets/data/$geoFileName.gz';
+    final path = geoFile.path;
+    final appSource = app;
+    if (system.isAndroid && appSource != null) {
+      final temp = File('$path.gz');
+      try {
+        await appSource.extractAsset(gzAsset, temp.path);
+        final compressed = await temp.readAsBytes();
+        await Isolate.run(() {
+          _writeBytesAtomic(path, gzip.decode(compressed));
+        });
+        return;
+      } catch (_) {
+      } finally {
+        await temp.safeDelete();
+      }
+    }
+    final compressed = await _loadGeoGz(gzAsset);
+    if (compressed != null) {
+      await Isolate.run(() {
+        _writeBytesAtomic(path, gzip.decode(compressed));
+      });
+      return;
+    }
+    List<int> bytes;
+    try {
+      final raw = await rootBundle.load('assets/data/$geoFileName');
+      bytes = raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
+    } catch (_) {
+      bytes = await File(
+        join(Directory.current.path, 'assets', 'data', geoFileName),
+      ).readAsBytes();
+    }
+    await Isolate.run(() {
+      _writeBytesAtomic(path, bytes);
+    });
+  }
+
+  static void _writeBytesAtomic(String path, List<int> bytes) {
+    final tmp = File('$path.tmp');
+    try {
+      tmp.writeAsBytesSync(bytes, flush: true);
+      tmp.renameSync(path);
+    } catch (_) {
+      if (tmp.existsSync()) {
+        tmp.deleteSync();
+      }
+      rethrow;
+    }
+  }
+
+  static Future<Uint8List?> _loadGeoGz(String asset) async {
+    try {
+      final data = await rootBundle.load(asset);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } catch (_) {
+      return null;
     }
   }
 

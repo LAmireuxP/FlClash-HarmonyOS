@@ -1269,6 +1269,8 @@
   "mitmTrustReady": "신뢰됨",
   "mitmTrustUntrusted": "완전히 신뢰되지 않음",
   "mitmTrustNotInstalled": "설치되지 않음",
+  "mitmTrustManual": "직접 추가됨",
+  "mitmCertificateOhosTip": "인증서 설치를 눌러 HarmonyOS 인증서 설치 화면을 열거나 설정 › 개인정보 및 보안 › 인증서 관리에서 직접 가져와 신뢰하세요. 신뢰 상태가 자동으로 감지되지 않으면 '로컬 신뢰 없이 복호화'를 켜세요.",
   "mitmTrustChecking": "확인 중…",
   "mitmCertificateAndroidReadyTip": "사용자 인증서를 신뢰하는 앱(주로 브라우저)만 복호화됩니다.",
   "mitmAndroidRootDesc": "루팅하지 않으면 사용자 인증서를 신뢰하는 앱만 복호화됩니다.",
@@ -1567,5 +1569,10 @@
   "mitmTrustNotGenerated": "생성되지 않음",
   "interfaceStyle": "인터페이스 스타일",
   "interfaceStyleClassic": "클래식",
-  "interfaceStyleLiquid": "리퀴드 오라"
+  "interfaceStyleLiquid": "리퀴드 오라",
+  "shareLink": "링크 공유",
+  "shareFile": "설정 파일 공유",
+  "shareCertificate": "인증서 공유",
+  "systemVpnSettings": "시스템 VPN 설정",
+  "batteryOptimizationSettings": "배터리 최적화 설정"
 }

@@ -4127,6 +4127,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mitmTrustNotInstalled => '未インストール';
 
   @override
+  String get mitmTrustManual => '手動で追加済み';
+
+  @override
+  String get mitmCertificateOhosTip =>
+      '「証明書をインストール」をタップして HarmonyOS の証明書インストールを開くか、設定 › プライバシーとセキュリティ › 証明書管理 から手動でインポートしてください。信頼状態が自動検出されない場合は「ローカルで信頼されていなくても復号」をオンにしてください。';
+
+  @override
   String get mitmTrustChecking => '確認中…';
 
   @override
@@ -5182,4 +5189,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get interfaceStyleLiquid => 'リキッドオーラ';
+
+  @override
+  String get shareLink => 'リンクを共有';
+
+  @override
+  String get shareFile => '設定ファイルを共有';
+
+  @override
+  String get shareCertificate => '証明書を共有';
+
+  @override
+  String get systemVpnSettings => 'システム VPN 設定';
+
+  @override
+  String get batteryOptimizationSettings => 'バッテリー最適化設定';
 }

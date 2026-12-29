@@ -1,7 +1,7 @@
 name: fl_clash
 description: A multi-platform proxy client based on the Concord core, simple and easy to use, open-source and ad-free.
 publish_to: 'none'
-version: 1.0.1+2026122904
+version: 1.0.2+2026122905
 environment:
   sdk: '>=3.10.0 <4.0.0'
   flutter: '>=3.50.0'
@@ -145,17 +145,17 @@ dependency_overrides:
     git:
       url: https://github.com/tljk/plus_plugins.git
       path: packages/package_info_plus/package_info_plus
-      ref: main
+      ref: 74b7201c76f6f410624736770b3d658500cf2dde
   sqlite3:
     git:
       url: https://github.com/tljk/sqlite3.dart
       path: sqlite3
-      ref: main
+      ref: 1201bc616db88f650dd1a77f69df134b7c9c16ea
   native_toolchain_rust:
     git:
       url: https://github.com/tljk/native_toolchain_rust.git
       path: native_toolchain_rust
-      ref: main
+      ref: cfc07e04934a9034bd820ae988846505698203fc
   code_assets:
     git:
       url: https://gitcode.com/zhong_ning/fluttertpc_dart_native_zn_whl_1009.git
@@ -197,9 +197,14 @@ flutter:
   shaders:
     - shaders/flag_globe.frag
   assets:
-    - assets/data/
-    - assets/fonts/
-    - assets/images/
+    - assets/data/GEOIP.metadb.gz
+    - assets/data/GEOSITE.dat.gz
+    - assets/fonts/JetBrainsMono-Regular.ttf
+    - path: assets/fonts/Twemoji.Mozilla.ttf
+      platforms: [ android, ios, linux, macos, windows ]
+    - assets/images/icon.png
+    - path: assets/images/icon.ico
+      platforms: [ windows ]
     - assets/images/avatar/
     - assets/images/services/
     - concord/assets/ca-certificates.crt
@@ -213,6 +218,3 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Regular.ttf
-    - family: Twemoji
-      fonts:
-        - asset: assets/fonts/Twemoji.Mozilla.ttf

@@ -251,17 +251,25 @@ class SetupAction extends _$SetupAction
     return true;
   });
 
-  Future<bool> setRunning(bool running, {bool initialize = false}) {
+  Future<bool> setRunning(bool running, {bool initialize = false}) async {
     if (running &&
         !initialize &&
         !ref.read(initProvider) &&
         _runs.preparing == null) {
-      return Future.value(true);
+      return true;
     }
-    return _run(
+    final ok = await _run(
       RunRequest(phase: running ? DispatchPhase.start : DispatchPhase.stop),
       initialize: initialize,
     );
+    if (ok) {
+      if (running) {
+        ohosHaptic.vpnStarted();
+      } else {
+        ohosHaptic.vpnStopped();
+      }
+    }
+    return ok;
   }
 
   Future<bool> _run(RunRequest request, {bool initialize = false}) {
@@ -581,6 +589,7 @@ class SetupAction extends _$SetupAction
   }
 
   void changeMode(Mode mode) {
+    ohosHaptic.modeSwitch();
     ref
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: mode));

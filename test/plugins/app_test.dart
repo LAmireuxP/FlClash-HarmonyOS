@@ -368,4 +368,104 @@ void main() {
       );
     });
   });
+
+  group('HarmonyOS native actions', () {
+    test('forwards method calls and returns platform answers', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return switch (call.method) {
+              'scanQrCode' => 'https://example.com/sub',
+              'takePendingShortcut' => 'toggle_vpn',
+              _ => true,
+            };
+          });
+
+      final app = App();
+      expect(await app.scanQrCode(), 'https://example.com/sub');
+      expect(
+        await app.shareText(
+          text: 'https://example.com/sub',
+          title: 'Sub',
+          description: 'Desc',
+          isUrl: true,
+        ),
+        isTrue,
+      );
+      expect(await app.shareFile(path: '/tmp/a.yaml', title: 'a.yaml'), isTrue);
+      expect(
+        await app.setKnockShare(url: 'https://example.com/sub', title: 'Sub'),
+        isTrue,
+      );
+      expect(await app.setKnockShare(), isTrue);
+      expect(await app.takePendingShortcut(), 'toggle_vpn');
+      expect(await app.haptic('soft'), isTrue);
+      expect(await app.setSystemBarStyle(isDark: true), isTrue);
+      expect(await app.openSystemSettings('vpn'), isTrue);
+      expect(calls.map((c) => c.method), [
+        'scanQrCode',
+        'shareText',
+        'shareFile',
+        'setKnockShare',
+        'setKnockShare',
+        'takePendingShortcut',
+        'haptic',
+        'setSystemBarStyle',
+        'openSystemSettings',
+      ]);
+    });
+
+    test('returns safe defaults when native calls throw', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async {
+            throw PlatformException(code: 'UNAVAILABLE');
+          });
+
+      final app = App();
+      expect(await app.scanQrCode(), isNull);
+      expect(await app.shareText(text: 'x'), isFalse);
+      expect(await app.shareFile(path: '/x'), isFalse);
+      expect(await app.setKnockShare(url: 'https://a.test'), isFalse);
+      expect(await app.takePendingShortcut(), isNull);
+      expect(await app.haptic('soft'), isFalse);
+      expect(await app.setSystemBarStyle(isDark: false), isFalse);
+      expect(await app.openSystemSettings('battery'), isFalse);
+    });
+
+    test('forwards shortcutAction and windowLayoutChanged callbacks', () async {
+      final actions = <String>[];
+      final layouts = <(int, int)>[];
+      final app = App();
+      app.onShortcutAction = (action) => actions.add(action);
+      app.onWindowLayoutChanged = (w, f) => layouts.add((w, f));
+      addTearDown(() {
+        app.onShortcutAction = null;
+        app.onWindowLayoutChanged = null;
+      });
+
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          const MethodCall('shortcutAction', 'mode_rule'),
+        ),
+        (_) {},
+      );
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          const MethodCall('windowLayoutChanged', {
+            'windowStatus': 1,
+            'foldStatus': 2,
+          }),
+        ),
+        (_) {},
+      );
+
+      expect(actions, ['mode_rule']);
+      expect(layouts, [(1, 2)]);
+    });
+  });
 }

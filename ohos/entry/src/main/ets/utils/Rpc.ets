@@ -1,15 +1,15 @@
 import { rpc } from '@kit.IPCKit';
 import { util } from '@kit.ArkTS';
 
-const CHUNK_SIZE = 4096;
+const CHUNK_SIZE = 65536;
 const MAX_PENDING_SESSIONS = 64;
 const SESSION_TIMEOUT_MS = 60_000;
 
 class PartialSession {
-  parts: number[][];
+  parts: Uint8Array[];
   updatedAt: number;
 
-  constructor(parts: number[][], updatedAt: number) {
+  constructor(parts: Uint8Array[], updatedAt: number) {
     this.parts = parts;
     this.updatedAt = updatedAt;
   }
@@ -49,7 +49,9 @@ export class ChunkedSender {
       send.writeBoolean(isLast);
       send.writeInt(chunk.length);
       if (chunk.length > 0) {
-        send.writeByteArray(Array.from(chunk));
+        const copy = new Uint8Array(chunk.length);
+        copy.set(chunk);
+        send.writeArrayBuffer(copy.buffer, rpc.TypeCode.UINT8_ARRAY);
       }
       if (isLast && writeExtra !== null) {
         writeExtra(send);
@@ -107,7 +109,9 @@ export class ChunkedReader {
     const sessionId = sequence.readInt();
     const isLast = sequence.readBoolean();
     const length = sequence.readInt();
-    const chunk: number[] = length > 0 ? sequence.readByteArray() : [];
+    const chunk: Uint8Array = length > 0
+      ? new Uint8Array(sequence.readArrayBuffer(rpc.TypeCode.UINT8_ARRAY))
+      : new Uint8Array(0);
     const now = Date.now();
     const existing = this.buffers.get(sessionId);
     const parts = existing === undefined ? [] : existing.parts;

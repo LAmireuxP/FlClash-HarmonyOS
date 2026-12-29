@@ -10,6 +10,7 @@ export enum CallbackCode {
 }
 
 export const PACKAGE_NAME = 'com.follow.clash';
+export const ACTION_DISCONNECT_VPN = 'com.follow.clash.action.DISCONNECT_VPN';
 export const SERVICE_CHANNEL = `${PACKAGE_NAME}/service`;
 export const OBSERVATION_CHANNEL = `${PACKAGE_NAME}/service/observation`;
 export const FRAMES_CHANNEL = `${PACKAGE_NAME}/service/frames`;
