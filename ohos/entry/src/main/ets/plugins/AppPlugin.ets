@@ -6,12 +6,12 @@ import {
   MethodChannel,
   MethodResult,
 } from '@ohos/flutter_ohos';
+import { Want } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { antifraudPicker } from '@kit.DeviceSecurityKit';
 import { connection } from '@kit.NetworkKit';
 import { promptAction } from '@kit.ArkUI';
 import EntryAbility from '../entryability/EntryAbility';
-import { APP_CHANNEL } from '../utils/Protocol';
+import { APP_CHANNEL, PACKAGE_NAME } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 
 class NetworkSnapshot {
@@ -170,24 +170,7 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
         result.success(true);
         break;
       case 'getPackages':
-        antifraudPicker.selectFraudApp(this.ability.context).then((pickerResult: antifraudPicker.AntifraudAppResult): void => {
-          const list: Record<string, Object>[] = [];
-          for (let i = 0; i < pickerResult.appInfo.length; i++) {
-            const info = pickerResult.appInfo[i];
-            const item: Record<string, Object> = {
-              'packageName': info.bundleName,
-              'label': info.label,
-              'system': false,
-              'internet': true,
-              'lastUpdateTime': 0,
-            };
-            list.push(item);
-          }
-          result.success(JSON.stringify(list));
-        }).catch((error: Error): void => {
-          logWarn(`getPackages failed: ${errorMessage(error)}`);
-          result.success('[]');
-        });
+        result.success('[]');
         break;
       case 'getChinaPackageNames':
         result.success('[]');
@@ -225,9 +208,24 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
       case 'setBootRestore':
         result.success(false);
         break;
-      case 'openAppSettings':
-        result.success(false);
+      case 'openAppSettings': {
+        const parameters: Record<string, Object> = {
+          'pushParams': PACKAGE_NAME,
+        };
+        const want: Want = {
+          bundleName: 'com.huawei.hmos.settings',
+          abilityName: 'com.huawei.hmos.settings.MainAbility',
+          uri: 'application_info_entry',
+          parameters: parameters,
+        };
+        this.ability.context.startAbility(want).then((): void => {
+          result.success(true);
+        }).catch((error: Error): void => {
+          logWarn(`openAppSettings failed: ${errorMessage(error)}`);
+          result.success(false);
+        });
         break;
+      }
       case 'getLastExitInfo':
         result.success(null);
         break;

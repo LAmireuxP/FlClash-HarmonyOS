@@ -196,12 +196,17 @@ static bool ProtectCallback(void *context, int32_t fd) {
         if (g_bridge.function == nullptr) {
             return false;
         }
+        if (napi_acquire_threadsafe_function(g_bridge.function) != napi_ok) {
+            return false;
+        }
         pending->id = ++g_bridge.nextId;
         g_bridge.calls[pending->id] = pending;
         function = g_bridge.function;
     }
-    if (napi_call_threadsafe_function(function, reinterpret_cast<void *>(static_cast<intptr_t>(pending->id)),
-                                      napi_tsfn_nonblocking) != napi_ok) {
+    napi_status status = napi_call_threadsafe_function(
+        function, reinterpret_cast<void *>(static_cast<intptr_t>(pending->id)), napi_tsfn_nonblocking);
+    napi_release_threadsafe_function(function, napi_tsfn_release);
+    if (status != napi_ok) {
         std::lock_guard<std::mutex> lock(g_bridge.mutex);
         g_bridge.calls.erase(pending->id);
         return false;
@@ -261,17 +266,23 @@ static napi_value SetPlatformHost(napi_env env, napi_callback_info info) {
         }
         g_bridge.calls.clear();
     }
-    FailPendingProtects(pending);
-    if (previous != nullptr) {
-        napi_release_threadsafe_function(previous, napi_tsfn_release);
-    }
     int32_t answer = concord_set_platform_host(&host);
-    if (answer != 0 && function != nullptr) {
-        std::lock_guard<std::mutex> lock(g_bridge.mutex);
-        if (g_bridge.function == function) {
-            g_bridge.function = nullptr;
+    if (answer == 0) {
+        FailPendingProtects(pending);
+        if (previous != nullptr) {
+            napi_release_threadsafe_function(previous, napi_tsfn_release);
         }
-        napi_release_threadsafe_function(function, napi_tsfn_release);
+    } else {
+        {
+            std::lock_guard<std::mutex> lock(g_bridge.mutex);
+            if (g_bridge.function == function) {
+                g_bridge.function = previous;
+            }
+        }
+        FailPendingProtects(pending);
+        if (function != nullptr) {
+            napi_release_threadsafe_function(function, napi_tsfn_release);
+        }
     }
     napi_value result = nullptr;
     napi_create_int32(env, answer, &result);

@@ -154,6 +154,7 @@ export class CoreOperations {
     onlyProxy: boolean,
     onLost: () => void,
     onTraffic: (up: number, down: number) => void,
+    intervalMs: number = TRAFFIC_INTERVAL_MILLIS,
   ): WatchHandle {
     const sample = (element: Object): void => {
       if (!(element instanceof Object)) {
@@ -167,7 +168,7 @@ export class CoreOperations {
       }
     };
     return this.client.watch('traffic.watch', {
-      'intervalMs': TRAFFIC_INTERVAL_MILLIS,
+      'intervalMs': intervalMs,
       'onlyProxy': onlyProxy,
       'changesOnly': true,
     }, {

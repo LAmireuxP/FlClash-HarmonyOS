@@ -5,6 +5,7 @@ import { WatchHandle } from '../core/CoreClient';
 import { RunId, RunObservation, SharedState, VpnOptions } from '../models/State';
 import { buildVpnConfig, tunMtuOf } from './TunConfig';
 import { NetworkObserver } from './NetworkObserver';
+import { TrafficNotifier } from './TrafficNotifier';
 import { errorMessage, logError, logInfo, logWarn } from '../utils/Log';
 import {
   closeDescriptor,
@@ -17,6 +18,9 @@ import {
   renameFile,
   writeTextFile,
 } from '../utils/Files';
+
+const USAGE_INTERVAL_MILLIS = 60_000;
+const USAGE_FLUSH_TIMEOUT_MILLIS = 1_000;
 
 export class ServiceFailure {
   code: string;
@@ -170,9 +174,13 @@ export class ServiceMachine {
   private vpnActive: boolean = false;
   private faultWatch: WatchHandle | null = null;
   private faultRun: RunId | null = null;
+  private traffic: TrafficNotifier | null = null;
 
   private usageEnabled: boolean = false;
   private usageDir: string;
+  private usageTimer: number = -1;
+  private usageChain: Promise<void> = Promise.resolve();
+  private lastUsageKept: number = 0;
 
   constructor(vpnConnection: vpnExtension.VpnConnection, bundleName: string, filesDir: string) {
     this.vpnConnection = vpnConnection;
@@ -330,6 +338,7 @@ export class ServiceMachine {
   }
 
   private async stopResources(): Promise<void> {
+    await this.flushUsage();
     this.transition = 'STOPPING';
     this.publish();
     try {
@@ -358,6 +367,7 @@ export class ServiceMachine {
         }
       }
       this.stopFaultWatch();
+      await this.stopTrafficNotifier();
       this.runtime = null;
     } finally {
       this.transition = null;
@@ -435,6 +445,8 @@ export class ServiceMachine {
       );
       this.runtime = runtime;
       this.watchFaults(runtime.run);
+      this.startTrafficNotifier();
+      this.syncUsageTimer();
       return true;
     } catch (error) {
       logError('unable to start the background service', error);
@@ -446,6 +458,7 @@ export class ServiceMachine {
   }
 
   private async stopResourcesInternal(): Promise<void> {
+    await this.flushUsage();
     if (this.tunnelOpen) {
       this.tunnelOpen = false;
       try {
@@ -471,6 +484,7 @@ export class ServiceMachine {
       }
     }
     this.stopFaultWatch();
+    await this.stopTrafficNotifier();
     this.runtime = null;
   }
 
@@ -511,7 +525,38 @@ export class ServiceMachine {
     this.faultRun = null;
   }
 
+  private startTrafficNotifier(): void {
+    if (this.traffic === null) {
+      this.traffic = new TrafficNotifier(this.core);
+    }
+    this.traffic.start(this.sharedState.onlyStatisticsProxy);
+  }
+
+  private stopTrafficNotifier(): Promise<void> {
+    if (this.traffic === null) {
+      return Promise.resolve();
+    }
+    return this.traffic.stop();
+  }
+
+  private refreshTrafficNotifier(): void {
+    if (this.traffic !== null) {
+      this.traffic.update(this.sharedState.onlyStatisticsProxy);
+    }
+  }
+
+  refreshTrafficNotification(): void {
+    if (this.liveRuntime() === null) {
+      return;
+    }
+    this.startTrafficNotifier();
+    if (this.traffic !== null) {
+      this.traffic.republish();
+    }
+  }
+
   private handleTunFault(run: RunId, message: string): void {
+    this.stopUsageTimer();
     const runtime = this.runtime;
     if (runtime === null || !runtime.run.equals(run)) {
       return;
@@ -584,6 +629,7 @@ export class ServiceMachine {
     }
     this.sharedState = state;
     this.persistSharedState();
+    this.refreshTrafficNotifier();
     this.publish();
     return '';
   }
@@ -819,13 +865,26 @@ export class ServiceMachine {
   setUsageRecording(on: boolean): void {
     this.usageEnabled = on;
     if (!on) {
+      this.stopUsageTimer();
       this.core.stopUsage().catch((error: Error): void => {
         logWarn(`usage.stop failed: ${errorMessage(error)}`);
       });
+      return;
     }
+    this.syncUsageTimer();
   }
 
-  async collectUsage(): Promise<void> {
+  collectUsage(): Promise<void> {
+    return this.enqueueUsage((): Promise<void> => this.collectUsageOnce());
+  }
+
+  private enqueueUsage(work: () => Promise<void>): Promise<void> {
+    const next = this.usageChain.then(work, work);
+    this.usageChain = next.then((): void => {}, (): void => {});
+    return next;
+  }
+
+  private async collectUsageOnce(): Promise<void> {
     if (!this.usageEnabled) {
       return;
     }
@@ -836,21 +895,88 @@ export class ServiceMachine {
       if (typeof id !== 'number' || (id as number) === 0) {
         return;
       }
-      this.ensureUsageDir();
-      const path = `${this.usageDir}/${id}.json`;
-      const tmp = `${this.usageDir}/kept.tmp`;
-      writeTextFile(tmp, raw);
-      try {
-        renameFile(tmp, path);
-      } catch (_error) {
-        removeFile(tmp);
-        throw new Error(`Unable to keep ${id}.json`);
+      const keptId = id as number;
+      if (keptId !== this.lastUsageKept) {
+        this.ensureUsageDir();
+        const path = `${this.usageDir}/${keptId}.json`;
+        const tmp = `${this.usageDir}/kept.tmp`;
+        writeTextFile(tmp, raw);
+        try {
+          renameFile(tmp, path);
+        } catch (_error) {
+          removeFile(tmp);
+          throw new Error(`Unable to keep ${keptId}.json`);
+        }
+        this.lastUsageKept = keptId;
       }
-      await this.core.ackUsage(id as number);
+      await this.core.ackUsage(keptId);
+      if (this.events !== null) {
+        this.events.onUsageKept();
+      }
     } catch (error) {
       logWarn(`usage collection failed: ${errorMessage(error as Error)}`);
       throw error as Error;
     }
+  }
+
+  private syncUsageTimer(): void {
+    if (this.usageEnabled && this.liveRuntime() !== null) {
+      this.startUsageTimer();
+    } else {
+      this.stopUsageTimer();
+    }
+  }
+
+  private startUsageTimer(): void {
+    if (this.usageTimer !== -1) {
+      return;
+    }
+    this.usageTimer = setInterval((): void => {
+      if (!this.usageEnabled || this.liveRuntime() === null) {
+        this.stopUsageTimer();
+        return;
+      }
+      this.collectUsage().catch((error: Error): void => {
+        logWarn(`usage collection failed: ${errorMessage(error)}`);
+      });
+    }, USAGE_INTERVAL_MILLIS);
+  }
+
+  private stopUsageTimer(): void {
+    if (this.usageTimer !== -1) {
+      clearInterval(this.usageTimer);
+      this.usageTimer = -1;
+    }
+  }
+
+  private async flushUsage(): Promise<void> {
+    this.stopUsageTimer();
+    if (!this.usageEnabled || !this.coreStarted) {
+      return;
+    }
+    if (!this.tunnelOpen && !this.vpnActive && !this.listenersOpen) {
+      return;
+    }
+    try {
+      await this.withUsageTimeout(this.collectUsage());
+    } catch (error) {
+      logWarn(`usage flush failed: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  private withUsageTimeout(work: Promise<void>): Promise<void> {
+    return new Promise<void>((resolve: () => void, reject: (error: Error) => void): void => {
+      const timer = setTimeout((): void => {
+        reject(new Error('usage flush timed out'));
+      }, USAGE_FLUSH_TIMEOUT_MILLIS);
+      work.then((): void => {
+        clearTimeout(timer);
+        resolve();
+      }, (error: Error): void => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
   }
 
   listUsage(): string[] {
@@ -890,6 +1016,7 @@ export class ServiceMachine {
   }
 
   clearUsage(): void {
+    this.stopUsageTimer();
     this.usageEnabled = false;
     this.core.stopUsage().catch((error: Error): void => {
       logWarn(`usage.stop failed: ${errorMessage(error)}`);
@@ -911,6 +1038,7 @@ export class ServiceMachine {
   }
 
   async shutdown(): Promise<void> {
+    this.stopUsageTimer();
     this.closeFrameSession();
     if (this.networkObserver !== null) {
       this.networkObserver.stop();

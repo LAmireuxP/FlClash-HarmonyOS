@@ -1,18 +1,48 @@
 #!/usr/bin/env python3
-"""Fail when an OHOS resource value is empty, in source or in a built HAP.
+"""Fail when an OHOS resource value is empty or nests a $string: reference, in source or in a built HAP.
 
 Some HAP parsers (and the debug helper used on device) raise RangeError -1 on a
 zero-length value in resources.index, so an empty string must never ship.
+A string.json value such as "$string:app_name" becomes a numeric resource id
+that single-layer parsers show as "$string:50331648", so ability labels must be
+literals and the compiled table must hold no "$string:" value.
 """
 
 import io
 import json
+import re
 import struct
 import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def check_versions() -> int:
+    pubspec = (ROOT / "pubspec.yaml").read_text(encoding="utf-8")
+    match = re.search(r"^version:\s*([^\s+]+)\+(\d+)\s*$", pubspec, re.MULTILINE)
+    if match is None:
+        print("pubspec.yaml has no version: <name>+<code>", file=sys.stderr)
+        return 1
+    version, code = match.group(1), match.group(2)
+    app = (ROOT / "ohos/AppScope/app.json5").read_text(encoding="utf-8")
+    name_match = re.search(r'"versionName"\s*:\s*"([^"]*)"', app)
+    code_match = re.search(r'"versionCode"\s*:\s*(\d+)', app)
+    if name_match is None or code_match is None:
+        print("ohos/AppScope/app.json5 has no versionName/versionCode", file=sys.stderr)
+        return 1
+    app_version = name_match.group(1)
+    app_code = code_match.group(1)
+    if app_version != version or app_code != code:
+        print(
+            f"version mismatch: pubspec.yaml {version}+{code} "
+            f"vs ohos/AppScope/app.json5 {app_version}+{app_code}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"versions: {version}+{code} matches ohos/AppScope/app.json5")
+    return 0
 
 
 def check_source() -> int:
@@ -40,7 +70,14 @@ def check_source() -> int:
                             file=sys.stderr,
                         )
                         return 1
-    print(f"source resources: {checked} values, none empty")
+                    name = entry.get("name")
+                    if isinstance(name, str) and name.endswith("_label") and value.startswith("$string:"):
+                        print(
+                            f"nested reference {value!r} for label {name!r} in {path.relative_to(ROOT)}",
+                            file=sys.stderr,
+                        )
+                        return 1
+    print(f"source resources: {checked} values, none empty, no nested $string: labels")
     return 0
 
 
@@ -102,12 +139,15 @@ def check_index(hap: Path) -> int:
         if text == "":
             print(f"{hap}: empty resource value at {cursor:#x}", file=sys.stderr)
             return 1
+        if text.startswith("$string:"):
+            print(f"{hap}: nested $string: reference {text!r} at {cursor:#x}", file=sys.stderr)
+            return 1
         cursor += length
         count += 1
     if count == 0:
         print(f"{hap}: resources.index has no values", file=sys.stderr)
         return 1
-    print(f"{hap}: resources.index {count} values, none empty")
+    print(f"{hap}: resources.index {count} values, none empty, no nested $string: references")
     return 0
 
 
@@ -115,6 +155,8 @@ def main() -> int:
     targets = sys.argv[1:] or [
         str(ROOT / "ohos/entry/build/default/outputs/default/entry-default-unsigned.hap")
     ]
+    if check_versions() != 0:
+        return 1
     if check_source() != 0:
         return 1
     for target in targets:

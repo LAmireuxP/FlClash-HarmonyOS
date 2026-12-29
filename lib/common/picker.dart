@@ -12,6 +12,13 @@ import 'link.dart';
 import 'path.dart';
 import 'system.dart';
 
+Future<String?> saveFileInitialDirectory({
+  required bool isOhos,
+  required Future<String> Function() downloadDirPath,
+}) async {
+  return isOhos ? null : await downloadDirPath();
+}
+
 class Picker {
   Future<PlatformFile?> pickerFile() async {
     return FilePicker.pickFile(initialDirectory: await appPath.downloadDirPath);
@@ -20,7 +27,10 @@ class Picker {
   Future<Uri?> saveFile(String fileName, Uint8List bytes) async {
     final uri = await FilePicker.saveFile(
       fileName: fileName,
-      initialDirectory: await appPath.downloadDirPath,
+      initialDirectory: await saveFileInitialDirectory(
+        isOhos: system.isOhos,
+        downloadDirPath: () => appPath.downloadDirPath,
+      ),
       bytes: bytes,
     );
     if (!system.isMobile && uri != null && uri.scheme == 'file') {
@@ -38,7 +48,10 @@ class Picker {
     final bytes = await localFile.readAsBytes();
     final uri = await FilePicker.saveFile(
       fileName: fileName,
-      initialDirectory: await appPath.downloadDirPath,
+      initialDirectory: await saveFileInitialDirectory(
+        isOhos: system.isOhos,
+        downloadDirPath: () => appPath.downloadDirPath,
+      ),
       bytes: bytes,
     );
     await localFile.safeDelete();

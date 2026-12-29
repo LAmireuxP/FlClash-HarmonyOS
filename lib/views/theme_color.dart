@@ -25,6 +25,20 @@ final themeInterfaceStyleProvider = themeSettingProvider.select(
   (state) => state.interfaceStyle,
 );
 
+List<int?> themeSwatchColors({
+  required bool isOhos,
+  required int? primaryColor,
+  required List<int> primaryColors,
+}) {
+  if (!isOhos || primaryColor == null) {
+    return <int?>[null, ...primaryColors];
+  }
+  if (primaryColors.contains(primaryColor)) {
+    return primaryColors;
+  }
+  return <int?>[...primaryColors, primaryColor];
+}
+
 IconButtonData themeResetAction(
   BuildContext context, {
   required VoidCallback onPressed,
@@ -195,7 +209,11 @@ class ThemePrimaryColorItem extends ConsumerWidget {
             spacing: 8,
             children: [
               _ColorSwatches(
-                colors: [null, ...themeColors.primaryColors],
+                colors: themeSwatchColors(
+                  isOhos: system.isOhos,
+                  primaryColor: themeColors.primaryColor,
+                  primaryColors: themeColors.primaryColors,
+                ),
                 selected: themeColors.primaryColor,
                 onSelect: (color) => _update(
                   ref,

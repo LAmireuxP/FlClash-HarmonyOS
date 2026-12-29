@@ -43,7 +43,6 @@ export default class EntryAbility extends FlutterAbility {
     super.onDestroy();
     this.servicePlugin?.shutdown();
     this.servicePlugin = undefined;
-    this.notificationManager?.stopContinuousTask().catch((): void => {});
     this.notificationManager = undefined;
   }
 

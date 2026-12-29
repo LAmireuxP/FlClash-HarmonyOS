@@ -108,6 +108,20 @@ index c683eae..df74ec6 100644
    }
  
    EdgeInsets _getNewClipDetails(Size topLayerSize) {
+diff --git a/lib/text_field.dart b/lib/text_field.dart
+index fe52f68..ab93b80 100644
+--- a/lib/text_field.dart
++++ b/lib/text_field.dart
+@@ -884,7 +884,8 @@ class _TextFieldState extends State<TextField>
+   // changes identity. An empty native field shows a loupe on iOS, not on Android.
+   late final _loupeConfiguration = TextMagnifierConfiguration(
+     magnifierBuilder: (context, controller, info) =>
+-        defaultTargetPlatform == TargetPlatform.android &&
++        (defaultTargetPlatform == TargetPlatform.android ||
++                defaultTargetPlatform == TargetPlatform.ohos) &&
+             _effectiveController.text.isEmpty
+         ? null
+         : textLoupeConfiguration.magnifierBuilder(context, controller, info),
 diff --git a/lib/text_selection_controls.dart b/lib/text_selection_controls.dart
 index 4e53895..aef4f73 100644
 --- a/lib/text_selection_controls.dart

@@ -571,9 +571,9 @@ class VpnSections extends ConsumerWidget {
             const DNSHijackingItem(),
           ],
           footer: [
-            if (authenticationEnable)
+            if (authenticationEnable && !system.isOhos)
               appLocalizations.authenticationSystemProxyDesc,
-            appLocalizations.bypassDomainDesc,
+            if (!system.isOhos) appLocalizations.bypassDomainDesc,
             appLocalizations.vpnAddressHint,
           ].join('\n'),
         ),

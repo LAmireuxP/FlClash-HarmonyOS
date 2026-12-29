@@ -32,6 +32,31 @@ base class _LocalPlatformFile extends PlatformFile {
 }
 
 void main() {
+  group('saveFileInitialDirectory', () {
+    test('omits the sandbox path on HarmonyOS', () async {
+      var read = false;
+      final directory = await saveFileInitialDirectory(
+        isOhos: true,
+        downloadDirPath: () async {
+          read = true;
+          return '/data/storage/el2/base/haps/entry/files/downloads';
+        },
+      );
+
+      expect(directory, isNull);
+      expect(read, isFalse);
+    });
+
+    test('uses the download directory elsewhere', () async {
+      final directory = await saveFileInitialDirectory(
+        isOhos: false,
+        downloadDirPath: () async => '/downloads',
+      );
+
+      expect(directory, '/downloads');
+    });
+  });
+
   group('PlatformFileExt.readBytes', () {
     test('loads bytes from the picked file path', () async {
       final directory = await Directory.systemTemp.createTemp(

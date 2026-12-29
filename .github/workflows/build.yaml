@@ -289,6 +289,20 @@ jobs:
           version="${TAG#v}"
           build="$(date -u +%Y%m%d%H)"
           sed -i "s/^version: .*/version: ${version}+${build}/" pubspec.yaml
+          python3 - "$version" "$build" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          version, build = sys.argv[1], sys.argv[2]
+          path = Path('ohos/AppScope/app.json5')
+          text = path.read_text(encoding='utf-8')
+          text, names = re.subn(r'("versionName"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text)
+          text, codes = re.subn(r'("versionCode"\s*:\s*)\d+', rf'\g<1>{build}', text)
+          if names != 1 or codes != 1:
+              raise SystemExit('could not update ohos/AppScope/app.json5')
+          path.write_text(text, encoding='utf-8')
+          PY
 
       - name: Build HAP
         env:

@@ -115,6 +115,9 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
       },
     };
     this.bridge = new ExtensionBridge(context, PACKAGE_NAME, callbacks);
+    this.notifications.setPermissionGrantedListener((): void => {
+      this.requestTrafficRefresh();
+    });
   }
 
   getUniqueClassName(): string {
@@ -142,6 +145,7 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     if (this.bridge.hasConnection()) {
       this.bridge.command('frameClose').catch((): void => {});
     }
+    this.notifications.setPermissionGrantedListener(null);
     this.bridge.shutdown();
     this.updateBackground(false);
   }
@@ -149,7 +153,17 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
   shutdown(): void {
     this.pushFrameClosed();
     this.updateBackground(false);
+    this.notifications.setPermissionGrantedListener(null);
     this.bridge.shutdown();
+  }
+
+  private requestTrafficRefresh(): void {
+    if (!this.bridge.hasConnection()) {
+      return;
+    }
+    this.bridge.command('refreshTrafficNotification').catch((error: Error): void => {
+      logWarn(`refreshTrafficNotification failed: ${errorMessage(error)}`);
+    });
   }
 
   private updateBackground(active: boolean): void {
@@ -158,13 +172,7 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     }
     this.background = active;
     if (active) {
-      this.notifications.startContinuousTask().catch((error: Error): void => {
-        logWarn(`startContinuousTask failed: ${errorMessage(error)}`);
-      });
-    } else {
-      this.notifications.stopContinuousTask().catch((error: Error): void => {
-        logWarn(`stopContinuousTask failed: ${errorMessage(error)}`);
-      });
+      this.notifications.ensureNotificationPermission();
     }
   }
 

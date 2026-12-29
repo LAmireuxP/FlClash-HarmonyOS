@@ -7,6 +7,7 @@ import { CallbackCode, PACKAGE_NAME, RpcCode } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 import { ServiceMachine } from '../service/ServiceMachine';
 import { recordOf } from '../models/State';
+import { cancelTrafficNotification } from '../managers/TrafficNotification';
 
 export class ServiceStub extends rpc.RemoteObject {
   private host: VpnExtAbility;
@@ -102,6 +103,7 @@ export default class VpnExtAbility extends VpnExtensionAbility {
     this.machine = undefined;
     this.callback = undefined;
     this.stub?.clearReader();
+    cancelTrafficNotification();
     if (machine !== undefined) {
       machine.shutdown().catch((error: Error): void => {
         logWarn(`shutdown failed: ${errorMessage(error)}`);
@@ -300,6 +302,9 @@ export default class VpnExtAbility extends VpnExtensionAbility {
         return null;
       case 'clearUsage':
         machine.clearUsage();
+        return null;
+      case 'refreshTrafficNotification':
+        machine.refreshTrafficNotification();
         return null;
       default:
         throw new Error(`unknown command: ${method}`);
