@@ -1,4 +1,4 @@
-import { FlutterAbility, FlutterEngine } from '@ohos/flutter_ohos';
+import { FlutterAbility, FlutterEngine, PlatformPlugin } from '@ohos/flutter_ohos';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import { ConfigurationConstant, Want } from '@kit.AbilityKit';
 import { window, display } from '@kit.ArkUI';
@@ -8,10 +8,12 @@ import { antifraudPicker } from '@kit.DeviceSecurityKit';
 import { initDiagnostics } from 'core';
 import AppPlugin from '../plugins/AppPlugin';
 import LinkPlugin from '../plugins/LinkPlugin';
+import PastePlugin from '../plugins/PastePlugin';
 import ServicePlugin from '../plugins/ServicePlugin';
 import WifiSsidPlugin from '../plugins/WifiSsidPlugin';
 import NotificationManager from '../managers/NotificationManager';
 import { errorMessage, logWarn } from '../utils/Log';
+import { pasteCoordinator } from '../utils/PasteCoordinator';
 import {
   CRASH_PREFIX,
   DIAG_LINE_MAX,
@@ -54,6 +56,9 @@ export default class EntryAbility extends FlutterAbility {
   private readonly foldStatusCallback: (status: display.FoldStatus) => void = (): void => {
     this.notifyWindowLayout();
   };
+  private readonly keyboardHeightCallback: (height: number) => void = (height: number): void => {
+    AppStorage.setOrCreate('keyboardHeight', height > 0 ? Math.trunc(height) : 0);
+  };
 
   configureFlutterEngine(flutterEngine: FlutterEngine): void {
     super.configureFlutterEngine(flutterEngine);
@@ -75,11 +80,24 @@ export default class EntryAbility extends FlutterAbility {
     }
   }
 
+  providePlatformPlugin(flutterEngine: FlutterEngine): PlatformPlugin | undefined {
+    return new PastePlugin(
+      flutterEngine.getPlatformChannel()!,
+      this.context,
+      this,
+      (): void => {
+        this.syncKeyboardHeight();
+      },
+    );
+  }
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     super.onCreate(want, launchParam);
     if (this.notificationManager === undefined) {
       this.notificationManager = new NotificationManager(this.context);
     }
+    AppStorage.setOrCreate('isDark', this.isDarkMode());
+    AppStorage.setOrCreate('keyboardHeight', 0);
     this.prepareDiagnostics();
     this.linkPlugin.receiveWant(want);
     this.consumeShortcut(want);
@@ -96,12 +114,9 @@ export default class EntryAbility extends FlutterAbility {
     try {
       this.entryWindow = windowStage.getMainWindowSync();
       this.entryWindow.on('windowStatusChange', this.windowStatusCallback);
-      let isDark = false;
-      try {
-        isDark = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-      } catch (_error) {
-      }
-      this.applySystemBarStyle(isDark);
+      this.entryWindow.on('keyboardHeightChange', this.keyboardHeightCallback);
+      this.syncKeyboardHeight();
+      this.applySystemBarStyle(this.isDarkMode());
     } catch (error) {
       logWarn(`window stage setup failed: ${errorMessage(error as Error)}`);
     }
@@ -119,10 +134,12 @@ export default class EntryAbility extends FlutterAbility {
     super.onWindowStageDestroy();
     try {
       this.entryWindow?.off('windowStatusChange', this.windowStatusCallback);
+      this.entryWindow?.off('keyboardHeightChange', this.keyboardHeightCallback);
     } catch (error) {
       logWarn(`window status unwatch failed: ${errorMessage(error as Error)}`);
     }
     this.entryWindow = null;
+    AppStorage.setOrCreate('keyboardHeight', 0);
     if (this.foldListening) {
       this.foldListening = false;
       try {
@@ -133,12 +150,20 @@ export default class EntryAbility extends FlutterAbility {
     }
   }
 
+  onForeground(): void {
+    super.onForeground();
+    this.syncKeyboardHeight();
+  }
+
   onBackground(): void {
     super.onBackground();
+    pasteCoordinator.cancel();
+    AppStorage.setOrCreate('keyboardHeight', 0);
     this.appPlugin?.clearKnockShare();
   }
 
   onDestroy(): void {
+    pasteCoordinator.cancel();
     this.appPlugin?.clearKnockShare();
     super.onDestroy();
     this.servicePlugin?.shutdown();
@@ -148,6 +173,7 @@ export default class EntryAbility extends FlutterAbility {
   }
 
   async applySystemBarStyle(isDark: boolean): Promise<boolean> {
+    AppStorage.setOrCreate('isDark', isDark);
     const mainWindow = this.entryWindow;
     if (mainWindow === null) {
       return false;
@@ -165,6 +191,29 @@ export default class EntryAbility extends FlutterAbility {
       return true;
     } catch (error) {
       logWarn(`system bar style failed: ${errorMessage(error as Error)}`);
+      return false;
+    }
+  }
+
+  private syncKeyboardHeight(): void {
+    const mainWindow = this.entryWindow;
+    if (mainWindow === null) {
+      return;
+    }
+    try {
+      const area = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD);
+      const height = area.bottomRect.height;
+      if (Number.isFinite(height) && height >= 0) {
+        AppStorage.setOrCreate('keyboardHeight', Math.trunc(height));
+      }
+    } catch (_error) {
+    }
+  }
+
+  private isDarkMode(): boolean {
+    try {
+      return this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    } catch (_error) {
       return false;
     }
   }

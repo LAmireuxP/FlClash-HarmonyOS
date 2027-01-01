@@ -51,6 +51,18 @@
     {
       "name": "shortcut_mode_direct",
       "value": "直连模式"
+    },
+    {
+      "name": "paste_prompt_title",
+      "value": "从剪贴板粘贴"
+    },
+    {
+      "name": "paste_prompt_message",
+      "value": "鸿蒙要求点击粘贴控件后，FlClash 才能读取剪贴板内容。"
+    },
+    {
+      "name": "paste_prompt_cancel",
+      "value": "取消"
     }
   ]
 }

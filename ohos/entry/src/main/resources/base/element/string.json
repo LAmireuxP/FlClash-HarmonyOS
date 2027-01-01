@@ -51,6 +51,18 @@
     {
       "name": "shortcut_mode_direct",
       "value": "Direct mode"
+    },
+    {
+      "name": "paste_prompt_title",
+      "value": "Paste from clipboard"
+    },
+    {
+      "name": "paste_prompt_message",
+      "value": "HarmonyOS lets an app read the clipboard only after you tap the paste control."
+    },
+    {
+      "name": "paste_prompt_cancel",
+      "value": "Cancel"
     }
   ]
 }
