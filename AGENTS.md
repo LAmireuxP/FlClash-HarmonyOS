@@ -67,6 +67,6 @@ Read these only when the task touches their area:
 
 ## Repo Skills
 
-Use the skills in `.agents/skills/` when a task matches their descriptions; `.claude/skills/` symlinks expose them to
-Claude Code. They cover localization, UI work, UI performance, core/platform changes, test scope, pre-commit
-structural review, verifying a change, running the app, and releases.
+Use the skills in `.agents/skills/` when a task matches their descriptions. They cover localization, UI work, UI
+performance, core/platform changes, test scope, pre-commit structural review, verifying a change, running the app, and
+releases.

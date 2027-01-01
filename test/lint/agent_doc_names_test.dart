@@ -11,9 +11,6 @@ const _platform = 'platform tool, API or trace name';
 /// Names the guidance mentions although neither the repository nor a Dart
 /// dependency carries them.
 const _absent = <String, String>{
-  '.claude/CLAUDE.md': 'a file the repository must not hold',
-  '.codex/hooks.json': 'a Codex surface described before one exists',
-  '.codex/rules': 'a Codex surface described before one exists',
   'lib/a/b.dart': 'a placeholder in an example',
   'test/a/b_test.dart': 'a placeholder in an example',
   'routeMode_config': 'the key a broken lookup shows, quoted as the symptom',

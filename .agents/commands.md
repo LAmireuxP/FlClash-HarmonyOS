@@ -108,10 +108,9 @@ controller, so it does not compete with the installed app for the mixed, DNS, RE
 flutter run --dart-define-from-file=env.json --dart-define=DEVELOPER=true
 ```
 
-`.run/main_developer.run.xml` is the same launch for IntelliJ, and `Flutter App (Developer)` in `.zed/debug.json` (debugger) or `flutter run (Developer)` in `.zed/tasks.json`
-(plain run) for Zed. The build is bannered `DEVELOPER`, the tray shows the
-`status_4` bug icon with a menu of only show and exit and no traffic title, and the settings keep their values, so
-nothing has to be flipped back before a normal run. See the Developer Build section of `architecture.md` for the owners that consult the flag.
+The build is bannered `DEVELOPER`, the tray shows the `status_4` bug icon with a menu of only show and exit and no
+traffic title, and the settings keep their values, so nothing has to be flipped back before a normal run. See the
+Developer Build section of `architecture.md` for the owners that consult the flag.
 
 On an Android emulator, name it with `-d`; without it `flutter run` may pick this computer or a connected phone.
 `flutter devices` lists the emulator as `emulator-<port>`. A debug build installs as `com.follow.clash.dev`, apart from
