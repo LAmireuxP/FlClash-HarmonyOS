@@ -1,6 +1,7 @@
 import 'dart:ui' show ClipOp, ImageFilter, lerpDouble;
 
 import 'package:fl_clash/ui/appearance/appearance.dart';
+import 'package:fl_clash/ui/appearance/aura_material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -219,6 +220,7 @@ Widget proxyLiquidHeader(
   required List<BoxShadow>? shadows,
   required Widget child,
 }) {
+  final glass = LiquidGlassScope.of(context);
   Widget buildSurface(OutlinedBorder currentShape, bool joinBottom) {
     final glassDecoration = proxyGroupHeaderDecoration(
       context,
@@ -228,7 +230,7 @@ Widget proxyLiquidHeader(
     );
     final blurSigma = 18 * floating.clamp(0.0, 1.0);
     Widget surface = DecoratedBox(decoration: glassDecoration, child: child);
-    if (blurSigma > 0.25) {
+    if (glass && blurSigma > 0.25) {
       surface = ClipPath(
         clipper: ShapeBorderClipper(
           shape: currentShape,
@@ -243,8 +245,9 @@ Widget proxyLiquidHeader(
     if (shadows == null) {
       return surface;
     }
-    return DecoratedBox(
-      decoration: ShapeDecoration(shape: currentShape, shadows: shadows),
+    return AuraOuterShadow(
+      shape: currentShape,
+      shadows: shadows,
       child: surface,
     );
   }

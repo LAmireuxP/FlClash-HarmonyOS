@@ -13,7 +13,8 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/proxies/proxies.dart';
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/semantics.dart'
+    show CustomSemanticsAction, SemanticsAction;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -241,7 +242,19 @@ void main() {
         }
         expect(tester.getSemantics(indicator).id, node.id);
         expect(node, isSemantics(label: 'Testing latency', isLiveRegion: true));
-        final scroll = tester.getSemantics(find.byType(CustomScrollView));
+        final scroll = find.semantics
+            .byAction(SemanticsAction.customAction)
+            .evaluate()
+            .where(
+              (node) =>
+                  node.getSemanticsData().customSemanticsActionIds?.any(
+                    (id) =>
+                        CustomSemanticsAction.getAction(id)?.label ==
+                        'Delay test',
+                  ) ??
+                  false,
+            )
+            .single;
         final id = scroll.getSemanticsData().customSemanticsActionIds!.single;
         expect(CustomSemanticsAction.getAction(id)?.label, 'Delay test');
       }

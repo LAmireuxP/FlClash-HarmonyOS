@@ -1,13 +1,14 @@
 import { BusinessError, commonEventManager, power } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { vpnExtension } from '@kit.NetworkKit';
-import { closeSession, openSession, send as coreSend, start as coreStart } from 'core';
+import { closeSession, initDiagnostics, openSession, send as coreSend, start as coreStart } from 'core';
 import { CoreOperations } from '../core/CoreOperations';
 import { WatchHandle } from '../core/CoreClient';
 import { RunId, RunObservation, SharedState, VpnOptions } from '../models/State';
 import { buildVpnConfig, tunMtuOf } from './TunConfig';
 import { NetworkObserver } from './NetworkObserver';
 import { TrafficNotifier } from './TrafficNotifier';
-import { ACTION_DISCONNECT_VPN } from '../utils/Protocol';
+import { ACTION_DISCONNECT_VPN, PACKAGE_NAME } from '../utils/Protocol';
 import { errorMessage, logError, logInfo, logWarn } from '../utils/Log';
 import {
   closeDescriptor,
@@ -26,6 +27,55 @@ const USAGE_SCREEN_OFF_INTERVAL_MILLIS = 900_000;
 const USAGE_FLUSH_TIMEOUT_MILLIS = 1_000;
 const USAGE_LAST_TAKES = 2;
 const USAGE_SPOOL_LIMIT = 2_000;
+const DIAG_LOG_NAME = 'vpn_diag.log';
+const DIAG_MAX_BYTES = 256 * 1024;
+const DIAG_TAIL_MAX = 4;
+const DIAG_LINE_MAX = 160;
+
+export function serviceStateOf(
+  transition: string | null,
+  liveMatches: boolean,
+  requested: boolean,
+  hasRuntime: boolean,
+): string {
+  if (transition !== null) {
+    return transition;
+  }
+  if (liveMatches) {
+    return 'STARTED';
+  }
+  if (requested) {
+    return 'STARTING';
+  }
+  if (!hasRuntime) {
+    return 'STOPPED';
+  }
+  return 'STOPPING';
+}
+
+export function serviceSettled(
+  state: string,
+  liveMatches: boolean,
+  hasRuntime: boolean,
+  transition: string | null,
+  outstanding: number,
+): boolean {
+  const started = state === 'STARTED' && liveMatches;
+  const idle = state === 'STOPPED' && !hasRuntime && transition === null && outstanding === 0;
+  return started || idle;
+}
+
+export function commandOwner(
+  delivery: string,
+  attached: boolean,
+  control: number | null,
+  revision: number,
+): number | null {
+  if (delivery === 'offered' || !attached) {
+    return null;
+  }
+  return control !== null ? control : revision;
+}
 
 export class ServiceFailure {
   code: string;
@@ -181,6 +231,7 @@ export class ServiceMachine {
   private faultRun: RunId | null = null;
   private traffic: TrafficNotifier | null = null;
   private screenSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+  private disconnectSubscriber: commonEventManager.CommonEventSubscriber | null = null;
   private screenGeneration: number = 0;
   private screenOff: boolean = false;
 
@@ -199,6 +250,7 @@ export class ServiceMachine {
     this.filesDir = filesDir;
     this.core = new CoreOperations();
     this.usageDir = `${filesDir}/usage_spool`;
+    this.initCrashDiagnostics();
     this.restoreSharedState();
   }
 
@@ -273,26 +325,14 @@ export class ServiceMachine {
   private publish(): void {
     const current = this.request;
     const live = this.liveRuntime();
-    let state: string;
-    if (this.transition !== null) {
-      state = this.transition;
-    } else if (live !== null && live.satisfiedBy === current) {
-      state = 'STARTED';
-    } else if (current.running) {
-      state = 'STARTING';
-    } else if (this.runtime === null) {
-      state = 'STOPPED';
-    } else {
-      state = 'STOPPING';
-    }
+    const liveMatches = live !== null && live.satisfiedBy === current;
+    const state = serviceStateOf(this.transition, liveMatches, current.running, this.runtime !== null);
     const active = this.currentCommand();
     const paused = !current.running && active !== null;
-    const owner = active !== null && active.delivery !== 'offered' && active.attached
-      ? (active.control !== null ? active.control : active.revision)
+    const owner = active !== null
+      ? commandOwner(active.delivery, active.attached, active.control, active.revision)
       : null;
-    const idle = state === 'STOPPED' && this.runtime === null && this.transition === null && this.outstanding === 0;
-    const started = state === 'STARTED' && live !== null && live.satisfiedBy === current;
-    const settled = started || idle;
+    const settled = serviceSettled(state, liveMatches, this.runtime !== null, this.transition, this.outstanding);
     const problem = this.failure !== null && this.command !== null ? this.failure : null;
     const snapshot = new ObservationSnapshot(
       ++this.sequence,
@@ -548,11 +588,24 @@ export class ServiceMachine {
     if (this.traffic === null) {
       this.traffic = new TrafficNotifier(this.core);
     }
+    this.calibrateScreenOff();
     this.traffic.start(
       this.sharedState.onlyStatisticsProxy,
       this.sharedState.showStopAction,
       this.sharedState.stopText,
+      this.screenOff,
     );
+  }
+
+  private calibrateScreenOff(): void {
+    if (this.screenSubscriber !== null) {
+      return;
+    }
+    try {
+      this.screenOff = !power.isActive();
+    } catch (_error) {
+      this.screenOff = false;
+    }
   }
 
   private stopTrafficNotifier(): Promise<void> {
@@ -587,6 +640,7 @@ export class ServiceMachine {
     if (runtime === null || !runtime.run.equals(run)) {
       return;
     }
+    this.recordTunFaultDiagnostics(run, message);
     this.stopUsageTimer();
     const request = runtime.satisfiedBy;
     runtime.satisfiedBy = null;
@@ -614,6 +668,81 @@ export class ServiceMachine {
         this.command.revision,
         this.command.control !== null ? this.command.control : this.command.revision,
       );
+    }
+  }
+
+  private initCrashDiagnostics(): void {
+    try {
+      initDiagnostics(`${this.filesDir}/${DIAG_LOG_NAME}`);
+    } catch (error) {
+      logWarn(`diagnostics init failed: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  private recordTunFaultDiagnostics(run: RunId, message: string): void {
+    try {
+      const path = `${this.filesDir}/${DIAG_LOG_NAME}`;
+      const crash = this.crashTail(path);
+      const stamp = new Date().toISOString();
+      const suffix = crash.length > 0 ? `; crash=${crash.join(' | ')}` : '';
+      this.appendDiagnostic(
+        path,
+        `[VPN] ${stamp} tun fault run=${run.generation}/${run.serial}: ${this.sanitizeDiagnostic(message)}${suffix}`,
+      );
+    } catch (error) {
+      logWarn(`unable to record diagnostics: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  private crashTail(path: string): string[] {
+    try {
+      if (!fileIo.accessSync(path)) {
+        return [];
+      }
+      const lines = fileIo.readTextSync(path).split('\n');
+      const crash: string[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = this.sanitizeDiagnostic(lines[i]);
+        if (line.indexOf('[CRASH') === 0) {
+          crash.push(line);
+        }
+      }
+      if (crash.length > DIAG_TAIL_MAX) {
+        return crash.slice(crash.length - DIAG_TAIL_MAX);
+      }
+      return crash;
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  private sanitizeDiagnostic(line: string): string {
+    let value = line.trim().replace(/\/[^\s"']+/g, '<path>');
+    if (value.length > DIAG_LINE_MAX) {
+      value = value.substring(0, DIAG_LINE_MAX);
+    }
+    return value;
+  }
+
+  private appendDiagnostic(path: string, line: string): void {
+    try {
+      if (fileIo.accessSync(path)) {
+        const stat = fileIo.statSync(path);
+        if (stat.size > DIAG_MAX_BYTES) {
+          writeTextFile(path, '');
+        }
+      }
+      const file = fileIo.openSync(
+        path,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.APPEND,
+      );
+      try {
+        fileIo.writeSync(file.fd, `${line}\n`);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    } catch (error) {
+      logWarn(`unable to write diagnostics: ${errorMessage(error as Error)}`);
     }
   }
 
@@ -942,8 +1071,11 @@ export class ServiceMachine {
     return sent;
   }
 
-  closeFrameSession(): void {
+  closeFrameSession(expected: number = 0): void {
     const session = this.dartSession;
+    if (expected !== 0 && expected !== session) {
+      return;
+    }
     this.dartSession = 0;
     if (session !== 0) {
       closeSession(session);
@@ -1197,7 +1329,6 @@ export class ServiceMachine {
         commonEventManager.Support.COMMON_EVENT_SCREEN_OFF,
         commonEventManager.Support.COMMON_EVENT_SCREEN_ON,
         commonEventManager.Support.COMMON_EVENT_SCREEN_UNLOCKED,
-        ACTION_DISCONNECT_VPN,
       ],
     };
     commonEventManager.createSubscriber(info).then((subscriber: commonEventManager.CommonEventSubscriber): void => {
@@ -1225,6 +1356,42 @@ export class ServiceMachine {
     }).catch((error: Error): void => {
       logWarn(`screen subscriber failed: ${errorMessage(error)}`);
     });
+    this.subscribeDisconnect(generation);
+  }
+
+  private subscribeDisconnect(generation: number): void {
+    if (this.disconnectSubscriber !== null) {
+      return;
+    }
+    const info: commonEventManager.CommonEventSubscribeInfo = {
+      events: [ACTION_DISCONNECT_VPN],
+      publisherBundleName: PACKAGE_NAME,
+    };
+    commonEventManager.createSubscriber(info).then((subscriber: commonEventManager.CommonEventSubscriber): void => {
+      if (generation !== this.screenGeneration) {
+        try {
+          commonEventManager.unsubscribe(subscriber);
+        } catch (_error) {
+        }
+        return;
+      }
+      try {
+        commonEventManager.subscribe(subscriber, (error: BusinessError, data: commonEventManager.CommonEventData): void => {
+          if (error !== undefined && error !== null) {
+            return;
+          }
+          if (data === undefined || data === null) {
+            return;
+          }
+          this.handleCommonEvent(data.event);
+        });
+        this.disconnectSubscriber = subscriber;
+      } catch (error) {
+        logWarn(`disconnect subscribe failed: ${errorMessage(error as Error)}`);
+      }
+    }).catch((error: Error): void => {
+      logWarn(`disconnect subscriber failed: ${errorMessage(error)}`);
+    });
   }
 
   private stopScreenWatch(): void {
@@ -1236,6 +1403,15 @@ export class ServiceMachine {
         commonEventManager.unsubscribe(subscriber);
       } catch (error) {
         logWarn(`screen unsubscribe failed: ${errorMessage(error as Error)}`);
+      }
+    }
+    const disconnect = this.disconnectSubscriber;
+    this.disconnectSubscriber = null;
+    if (disconnect !== null) {
+      try {
+        commonEventManager.unsubscribe(disconnect);
+      } catch (error) {
+        logWarn(`disconnect unsubscribe failed: ${errorMessage(error as Error)}`);
       }
     }
   }
@@ -1250,6 +1426,9 @@ export class ServiceMachine {
         this.screenOff = true;
         this.syncUsageTimer();
       }
+      if (this.traffic !== null) {
+        this.traffic.setScreenOff(true);
+      }
       return;
     }
     if (
@@ -1261,6 +1440,9 @@ export class ServiceMachine {
       if (wasOff) {
         this.syncUsageTimer();
         this.flushUsageKept();
+      }
+      if (this.traffic !== null) {
+        this.traffic.setScreenOff(false);
       }
     }
   }

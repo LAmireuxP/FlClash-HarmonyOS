@@ -840,8 +840,8 @@ void main() {
         );
 
         await tester.tap(find.text('open'));
-        await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 150));
         final route = ModalRoute.of(tester.element(editor))!;
         expect(route.animation!.value, greaterThan(0));
         expect(find.byType(ActivityIndicator), findsOneWidget);

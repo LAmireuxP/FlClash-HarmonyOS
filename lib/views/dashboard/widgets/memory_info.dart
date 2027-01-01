@@ -16,12 +16,12 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:prism_ui/line_chart.dart'
-    show ChartMotion, chartStroke, monotonePath;
+import 'package:prism_ui/line_chart.dart' show chartStroke, monotonePath;
 
 import 'card.dart';
 import 'traffic_beat.dart';

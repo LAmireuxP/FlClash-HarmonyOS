@@ -2915,6 +2915,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '读取应用列表权限已被拒绝，无法获取已安装的应用。请前往系统设置手动开启。';
 
   @override
+  String get pickApps => '选择应用';
+
+  @override
   String get outboundIp => '出站 IP';
 
   @override
@@ -4092,7 +4095,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mitmTrustNotInstalled => '未安装';
 
   @override
-  String get mitmTrustManual => '已手动安装';
+  String get mitmTrustManual => '需手动确认';
 
   @override
   String get mitmCertificateOhosTip =>

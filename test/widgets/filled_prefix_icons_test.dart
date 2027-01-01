@@ -77,8 +77,8 @@ void main() {
   ) async {
     void checkLine() {
       final box = tester.getRect(find.byGlyph(AppGlyphs.language));
-      expect(box.size, const Size.square(22));
-      const bare = 2.25 * 22 / 24;
+      expect(box.size, const Size.square(24));
+      const bare = 2.25 * 24 / 24;
       expect(box.left + bare, 20);
       expect(tester.getTopLeft(find.text('plain')).dx - (box.right - bare), 14);
     }
@@ -252,7 +252,7 @@ void main() {
         find.descendant(of: icon, matching: find.byType(CustomPaint)),
       );
       final box = tester.getRect(icon);
-      expect(box.size, Size.square(fill == 0 ? 22 : 28));
+      expect(box.size, Size.square(fill == 0 ? 24 : 28));
       expect(
         tester.getTopLeft(find.text('backup')).dx -
             box.right +
@@ -325,8 +325,8 @@ void main() {
       ),
     );
     for (final (glyph, title, size, gap) in [
-      (AppGlyphs.logs, 'card', 22.0, 14),
-      (AppGlyphs.language, 'fallback', 22.0, 14),
+      (AppGlyphs.logs, 'card', 24.0, 14),
+      (AppGlyphs.language, 'fallback', 24.0, 14),
       (AppGlyphs.wrench, 'custom', 32.0, 16),
     ]) {
       final box = tester.getRect(find.byGlyph(glyph));
@@ -357,8 +357,8 @@ void main() {
       final icon = find.byGlyph(AppGlyphs.backupRestore);
       final row = find.ancestor(of: icon, matching: find.byType(ListRow));
       final box = tester.getRect(icon);
-      const bare = 2.25 * 22 / 24;
-      expect(box.size, const Size.square(22));
+      const bare = 2.25 * 24 / 24;
+      expect(box.size, const Size.square(24));
       expect(box.left + bare - tester.getTopLeft(row).dx, inset);
       final titleX = tester.getTopLeft(find.text('Backup and restore')).dx;
       expect(titleX - (box.right - bare), 14);

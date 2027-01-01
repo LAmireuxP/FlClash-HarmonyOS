@@ -58,10 +58,10 @@ class _AuraSpeedChartState extends State<AuraSpeedChart>
   @override
   void didUpdateWidget(AuraSpeedChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final appended = oldWidget.revision != widget.revision
-        ? widget.revision - oldWidget.revision
-        : oldWidget.source != widget.source
+    final appended = oldWidget.source != widget.source
         ? null
+        : oldWidget.revision != widget.revision
+        ? widget.revision - oldWidget.revision
         : 0;
     _series = _series.updated(widget.values, widget.capacity, appended);
     final latest = widget.values.isEmpty ? 0.0 : widget.values.last;

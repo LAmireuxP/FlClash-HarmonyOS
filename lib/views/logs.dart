@@ -422,13 +422,13 @@ class _LogTableHeader extends StatelessWidget {
       ),
       child: TableColumnResizer(
         columns: table.columns,
-        widths: table.widths,
+        widths: AlwaysStoppedAnimation(table.widths),
         onResize: onResize,
         onResizeEnd: onResizeEnd,
         onReset: onReset,
         child: TableCells(
           columns: table.columns,
-          widths: table.widths,
+          widths: AlwaysStoppedAnimation(table.widths),
           height: _tableRowHeight,
           inset: 0,
           cells: [
@@ -516,7 +516,7 @@ class LogItem extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         child: TableCells(
           columns: table.columns,
-          widths: table.widths,
+          widths: AlwaysStoppedAnimation(table.widths),
           height: _tableRowHeight,
           inset: _cellInset,
           cells: [

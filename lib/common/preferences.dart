@@ -187,6 +187,34 @@ class Preferences {
     await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
   }
 
+  Future<Map<String, String>> getPackageLabels() async {
+    final sharedPreferencesIns = await _store.value;
+    final raw = sharedPreferencesIns?.getString(packageLabelsKey);
+    if (raw == null || raw.isEmpty) {
+      return const {};
+    }
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) {
+        return {
+          for (final entry in decoded.entries)
+            if (entry.value is String) '${entry.key}': entry.value as String,
+        };
+      }
+    } on FormatException {
+      return const {};
+    }
+    return const {};
+  }
+
+  Future<void> savePackageLabels(Map<String, String> labels) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString(
+      packageLabelsKey,
+      json.encode(labels),
+    );
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

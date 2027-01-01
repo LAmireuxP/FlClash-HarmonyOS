@@ -2990,6 +2990,9 @@ class AppLocalizationsKo extends AppLocalizations {
       '앱 목록 권한이 거부되어 설치된 앱을 표시할 수 없습니다. 시스템 설정에서 직접 허용해 주세요.';
 
   @override
+  String get pickApps => '앱 선택';
+
+  @override
   String get outboundIp => '아웃바운드 IP';
 
   @override
@@ -4209,7 +4212,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mitmTrustNotInstalled => '설치되지 않음';
 
   @override
-  String get mitmTrustManual => '직접 추가됨';
+  String get mitmTrustManual => '수동으로 확인 필요';
 
   @override
   String get mitmCertificateOhosTip =>

@@ -97,7 +97,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     loading.value = false;
     await tester.pump();
-    await tester.pump(minimumLoadingDuration);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
     expect(find.text(items.last), findsOneWidget);

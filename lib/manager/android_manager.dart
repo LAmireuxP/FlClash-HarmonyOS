@@ -124,11 +124,11 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       return;
     }
     final setupAction = ref.read(setupActionProvider.notifier);
+    if (!await _waitForInitReady() || !mounted) {
+      return;
+    }
     switch (action) {
       case 'toggle_vpn':
-        if (!await _waitForInitReady() || !mounted) {
-          return;
-        }
         final running = ref.read(isStartProvider);
         await globalState.safeRun(() => setupAction.setRunning(!running));
       case 'mode_rule':

@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "FlClash 代理客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "FlClash 代理客户端"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "FlClash"
+    },
+    {
+      "name": "permission_reason_internet",
+      "value": "访问网络并连接代理服务器"
+    },
+    {
+      "name": "permission_reason_get_wifi_info",
+      "value": "读取 Wi-Fi 信息以识别当前局域网"
+    },
+    {
+      "name": "permission_reason_get_network_info",
+      "value": "检查当前网络状态"
+    },
+    {
+      "name": "permission_reason_access_cert_manager",
+      "value": "安装并查询用于 MITM 代理的用户 CA 证书"
+    },
+    {
+      "name": "permission_reason_vibrate",
+      "value": "为操作提供触感反馈"
+    },
+    {
+      "name": "permission_reason_fraud_app_picker",
+      "value": "选择分应用代理规则中的应用"
+    },
+    {
+      "name": "shortcut_toggle_vpn",
+      "value": "开启/断开代理"
+    },
+    {
+      "name": "shortcut_mode_rule",
+      "value": "规则模式"
+    },
+    {
+      "name": "shortcut_mode_global",
+      "value": "全局模式"
+    },
+    {
+      "name": "shortcut_mode_direct",
+      "value": "直连模式"
+    }
+  ]
+}

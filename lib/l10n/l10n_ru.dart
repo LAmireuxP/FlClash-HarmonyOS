@@ -3080,6 +3080,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Разрешение на список приложений отклонено, поэтому установленные приложения недоступны. Предоставьте его вручную в системных настройках.';
 
   @override
+  String get pickApps => 'Выбрать приложения';
+
+  @override
   String get outboundIp => 'Исходящий IP';
 
   @override
@@ -4315,7 +4318,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mitmTrustNotInstalled => 'Не установлен';
 
   @override
-  String get mitmTrustManual => 'Добавлен вручную';
+  String get mitmTrustManual => 'Проверьте вручную';
 
   @override
   String get mitmCertificateOhosTip =>

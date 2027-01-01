@@ -3,14 +3,44 @@ import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant'
 import { ConfigurationConstant, Want } from '@kit.AbilityKit';
 import { window, display } from '@kit.ArkUI';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
+import { fileIo } from '@kit.CoreFileKit';
+import { antifraudPicker } from '@kit.DeviceSecurityKit';
+import { initDiagnostics } from 'core';
 import AppPlugin from '../plugins/AppPlugin';
 import LinkPlugin from '../plugins/LinkPlugin';
 import ServicePlugin from '../plugins/ServicePlugin';
 import WifiSsidPlugin from '../plugins/WifiSsidPlugin';
 import NotificationManager from '../managers/NotificationManager';
 import { errorMessage, logWarn } from '../utils/Log';
+import {
+  CRASH_PREFIX,
+  DIAG_LINE_MAX,
+  FreshCrashTracker,
+  latestCrashInfo,
+  sanitizeDiagnosticLine,
+} from '../utils/Diagnostics';
+
+const DIAG_LOG_NAME = 'vpn_diag.log';
+const DIAG_TAIL_MAX = 8;
+
+export class SelectedPackage {
+  packageName: string;
+  label: string;
+  system: boolean = false;
+  internet: boolean = true;
+  lastUpdateTime: number = 0;
+
+  constructor(packageName: string, label: string) {
+    this.packageName = packageName;
+    this.label = label;
+  }
+}
 
 export default class EntryAbility extends FlutterAbility {
+  private readonly startedAtMs: number = Date.now();
+  private readonly crashTracker: FreshCrashTracker = new FreshCrashTracker(
+    this.startedAtMs,
+  );
   private notificationManager: NotificationManager | undefined = undefined;
   private servicePlugin: ServicePlugin | undefined = undefined;
   private linkPlugin: LinkPlugin = new LinkPlugin();
@@ -30,7 +60,7 @@ export default class EntryAbility extends FlutterAbility {
     if (this.notificationManager === undefined) {
       this.notificationManager = new NotificationManager(this.context);
     }
-    this.servicePlugin = new ServicePlugin(this.context, this.notificationManager);
+    this.servicePlugin = new ServicePlugin(this.context, this.notificationManager, this);
     const appPlugin = new AppPlugin(this);
     this.appPlugin = appPlugin;
     flutterEngine.getPlugins()?.add(appPlugin);
@@ -50,6 +80,7 @@ export default class EntryAbility extends FlutterAbility {
     if (this.notificationManager === undefined) {
       this.notificationManager = new NotificationManager(this.context);
     }
+    this.prepareDiagnostics();
     this.linkPlugin.receiveWant(want);
     this.consumeShortcut(want);
   }
@@ -175,7 +206,129 @@ export default class EntryAbility extends FlutterAbility {
     return this.context.moveAbilityToBackground();
   }
 
-  didCrashOnPreviousExecution(): boolean {
-    return false;
+  private prepareDiagnostics(): void {
+    try {
+      const answer = initDiagnostics(this.diagnosticsPath());
+      if (answer !== 0) {
+        logWarn(`diagnostics init failed: ${answer}`);
+      }
+    } catch (error) {
+      logWarn(`diagnostics init failed: ${errorMessage(error as Error)}`);
+    }
+  }
+
+  private diagnosticsPath(): string {
+    return `${this.context.filesDir}/${DIAG_LOG_NAME}`;
+  }
+
+  private sanitizeDiagnostic(line: string): string {
+    return sanitizeDiagnosticLine(line, DIAG_LINE_MAX);
+  }
+
+  private readDiagnosticLines(): string[] {
+    try {
+      const path = this.diagnosticsPath();
+      if (!fileIo.accessSync(path)) {
+        return [];
+      }
+      const raw = fileIo.readTextSync(path).split('\n');
+      const lines: string[] = [];
+      for (let i = 0; i < raw.length; i++) {
+        const line = this.sanitizeDiagnostic(raw[i]);
+        if (line.length > 0) {
+          lines.push(line);
+        }
+      }
+      return lines;
+    } catch (error) {
+      logWarn(`unable to read diagnostics: ${errorMessage(error as Error)}`);
+      return [];
+    }
+  }
+
+  readCrashDiagnostics(maxLines: number = DIAG_TAIL_MAX): string[] {
+    const lines = this.readDiagnosticLines();
+    const crash: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].indexOf(CRASH_PREFIX) === 0) {
+        crash.push(lines[i]);
+      }
+    }
+    if (crash.length > maxLines) {
+      return crash.slice(crash.length - maxLines);
+    }
+    return crash;
+  }
+
+  crashDiagnosticsText(maxLines: number = DIAG_TAIL_MAX): string {
+    return this.readCrashDiagnostics(maxLines).join(' | ');
+  }
+
+  diagnosticsTail(maxLines: number = DIAG_TAIL_MAX): string[] {
+    const lines = this.readDiagnosticLines();
+    if (lines.length > maxLines) {
+      return lines.slice(lines.length - maxLines);
+    }
+    return lines;
+  }
+
+  diagnosticTimestamp(): number {
+    try {
+      const path = this.diagnosticsPath();
+      if (fileIo.accessSync(path)) {
+        return Math.trunc(fileIo.statSync(path).mtime * 1000);
+      }
+    } catch (_error) {
+    }
+    return 0;
+  }
+
+  lastCrashTimestamp(): number {
+    const summary = latestCrashInfo(this.readDiagnosticLines(), this.diagnosticTimestamp());
+    if (summary.crashCount === 0) {
+      return 0;
+    }
+    return summary.timestampMs;
+  }
+
+  recentCrashTail(): string {
+    try {
+      return this.crashTracker.report(
+        this.readDiagnosticLines(),
+        this.diagnosticTimestamp(),
+      );
+    } catch (_error) {
+      return '';
+    }
+  }
+
+  async selectPackages(): Promise<SelectedPackage[]> {
+    const selected: SelectedPackage[] = [];
+    try {
+      const answer = await antifraudPicker.selectFraudApp(this.context);
+      const appInfo = answer?.appInfo;
+      if (appInfo === undefined || appInfo === null) {
+        return selected;
+      }
+      const seen: string[] = [];
+      for (let i = 0; i < appInfo.length; i++) {
+        const info = appInfo[i];
+        const packageName = info.bundleName;
+        if (typeof packageName !== 'string' || packageName.length === 0 || seen.indexOf(packageName) !== -1) {
+          continue;
+        }
+        seen.push(packageName);
+        let label = packageName;
+        if (typeof info.label === 'string' && info.label.length > 0) {
+          label = info.label;
+        } else if (typeof info.applicationName === 'string' && info.applicationName.length > 0) {
+          label = info.applicationName;
+        }
+        selected.push(new SelectedPackage(packageName, label));
+      }
+    } catch (error) {
+      logWarn(`fraud app picker failed: ${errorMessage(error as Error)}`);
+    }
+    return selected;
   }
 }

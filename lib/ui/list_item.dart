@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -236,6 +238,7 @@ class ListItem<T> extends StatelessWidget {
   }) {
     trailing ??= this.trailing;
     final insets = context.listInsets;
+    final verticalPadding = _effectiveMinVerticalPadding(context);
     final padding =
         this.padding ??
         EdgeInsetsDirectional.only(
@@ -256,9 +259,8 @@ class ListItem<T> extends StatelessWidget {
           trailing: trailing,
           contentPadding: padding,
           horizontalTitleGap: horizontalTitleGap,
-          minVerticalPadding: minVerticalPadding,
+          minVerticalPadding: verticalPadding,
           alignment: alignment,
-          minHeight: minTileHeight,
           onPressed: onTap,
         ),
       );
@@ -271,8 +273,7 @@ class ListItem<T> extends StatelessWidget {
       trailing: trailing,
       padding: padding,
       horizontalTitleGap: horizontalTitleGap,
-      minVerticalPadding: minVerticalPadding,
-      minHeight: minTileHeight,
+      minVerticalPadding: verticalPadding,
       alignment: alignment,
     );
     if (onTap == null) {
@@ -284,6 +285,22 @@ class ListItem<T> extends StatelessWidget {
       onPressed: onTap,
       child: row,
     );
+  }
+
+  double? _effectiveMinVerticalPadding(BuildContext context) {
+    final target = minTileHeight;
+    if (target == null) {
+      return minVerticalPadding;
+    }
+    final scale = ListTextScope.of(context);
+    final measure = MeasureScope.of(context);
+    final textHeight =
+        measure.textHeight(scale.title) +
+        (subtitle == null ? 0 : measure.textHeight(scale.subtitle));
+    final fallback = subtitle == null
+        ? listRowVerticalPadding
+        : listTwoLineRowVerticalPadding;
+    return math.max(minVerticalPadding ?? fallback, (target - textHeight) / 2);
   }
 
   Future<void> _editInput(BuildContext context, _InputAction input) async {
@@ -351,7 +368,7 @@ class ListItem<T> extends StatelessWidget {
             onTap: () async {
               final result = await showNestedExtend<dynamic>(
                 context,
-                props: ExtendProps(forceFull: openDelegate.forceFull),
+                forceFull: openDelegate.forceFull,
                 builder: openDelegate.buildPage,
               );
               onChanged?.call(result);

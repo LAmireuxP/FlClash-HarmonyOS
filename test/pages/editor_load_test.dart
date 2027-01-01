@@ -79,8 +79,9 @@ void main() {
     );
   });
 
-  testWidgets('loads as the push starts, shows its spinner from the first '
-      'frame and mounts the editor once the route settles', (tester) async {
+  testWidgets('holds the push briefly for the load and shows its spinner '
+      'when the load outlasts the arrival hold', (tester) async {
+    final document = Completer<String>();
     late BuildContext home;
     await tester.pumpWidget(
       TestApp(
@@ -95,19 +96,17 @@ void main() {
         ),
       ),
     );
-    Animation<double>? transition;
     var loads = 0;
     unawaited(
       BaseNavigator.push<void>(
         home,
         Builder(
           builder: (context) {
-            transition = ModalRoute.of(context)!.animation;
             return EditorPage(
               title: 'Editor',
-              load: () {
+              load: () async {
                 loads++;
-                return CodeForgeDocument.fromText('mode: rule');
+                return CodeForgeDocument.fromText(await document.future);
               },
               onSave: (_, _) => null,
             );
@@ -116,24 +115,20 @@ void main() {
       ),
     );
     await tester.pump();
-
-    expect(find.byType(ActivityIndicator, skipOffstage: false), findsOneWidget);
+    expect(find.byType(ActivityIndicator, skipOffstage: false), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 50));
-
-    expect(transition!.status, AnimationStatus.forward);
     expect(loads, 1);
+    expect(find.byType(ActivityIndicator, skipOffstage: false), findsNothing);
 
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(transition!.status, AnimationStatus.forward);
+    await tester.pump(arrivalHoldLimit);
+    expect(find.byType(ActivityIndicator, skipOffstage: false), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(CodeForge), findsNothing);
-    expect(find.byType(ActivityIndicator), findsOneWidget);
 
-    await tester.pump(minimumLoadingDuration);
+    document.complete('mode: rule');
     await settle(tester, 12);
+    await tester.pumpAndSettle();
     expect(find.byType(CodeForge), findsOneWidget);
     expect(find.byType(ActivityIndicator), findsNothing);
   });
@@ -425,12 +420,12 @@ void main() {
         controller.replaceRange(source.length, source.length, 's');
       } else if (outcome == 'keeps a later composition') {
         expected = 'mode: 你';
-        await tester.pump(minimumLoadingDuration);
+        await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
         await replaceRuleDuringEdit(tester, controller);
       } else if (outcome == 'keeps composition') {
         expected = 'mode: rules';
-        await tester.pump(minimumLoadingDuration);
+        await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
         await composeDuringEdit(
           tester,
@@ -482,7 +477,7 @@ void main() {
       ),
     );
     await settle(tester, 12);
-    await tester.pump(minimumLoadingDuration);
+    await tester.pump(const Duration(milliseconds: 400));
     await settle(tester, 12);
     final controller = tester
         .widget<CodeForge>(find.byType(CodeForge))
@@ -618,7 +613,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump(minimumLoadingDuration);
+    await tester.pump(const Duration(milliseconds: 400));
     await settle(tester, 12);
     final controller = tester
         .widget<CodeForge>(find.byType(CodeForge))

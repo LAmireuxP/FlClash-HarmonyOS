@@ -334,7 +334,8 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
       padding: _listPadding(context),
       scrollCacheExtent: cacheExtent,
       itemBuilder: (_, index) => rowAt(index),
-      itemExtent: widget.itemExtent,
+      estimatedItemExtent:
+          widget.itemExtent ?? SliverPrismList.defaultEstimatedItemExtent,
       itemCount: items.length,
       proxyDecorator: (child, index, animation) =>
           commonProxyDecorator(rowAt(index), index, animation),
@@ -369,7 +370,9 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
                 if (reorderable)
                   SliverPrismReorderableList(
                     itemBuilder: (_, index) => rowAt(index),
-                    itemExtent: widget.itemExtent,
+                    estimatedItemExtent:
+                        widget.itemExtent ??
+                        SliverPrismList.defaultEstimatedItemExtent,
                     itemCount: items.length,
                     proxyDecorator: (child, index, animation) =>
                         commonProxyDecorator(rowAt(index), index, animation),

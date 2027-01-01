@@ -3103,6 +3103,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'L’autorisation de la liste des apps a été refusée ; les apps installées ne peuvent donc pas être listées. Veuillez l’accorder manuellement dans les réglages du système.';
 
   @override
+  String get pickApps => 'Sélectionner des apps';
+
+  @override
   String get outboundIp => 'IP sortante';
 
   @override
@@ -4358,7 +4361,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mitmTrustNotInstalled => 'Non installé';
 
   @override
-  String get mitmTrustManual => 'Ajouté à la main';
+  String get mitmTrustManual => 'À vérifier manuellement';
 
   @override
   String get mitmCertificateOhosTip =>

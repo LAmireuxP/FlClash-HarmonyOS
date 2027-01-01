@@ -3102,6 +3102,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se denegó el permiso de lista de apps, por lo que no se pueden mostrar las apps instaladas. Concédelo manualmente en los ajustes del sistema.';
 
   @override
+  String get pickApps => 'Seleccionar apps';
+
+  @override
   String get outboundIp => 'IP de salida';
 
   @override
@@ -4357,7 +4360,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mitmTrustNotInstalled => 'No instalado';
 
   @override
-  String get mitmTrustManual => 'Añadido a mano';
+  String get mitmTrustManual => 'Comprobar manualmente';
 
   @override
   String get mitmCertificateOhosTip =>

@@ -38,6 +38,10 @@ function recordOfArgs(value: Object | null | undefined): Record<string, Object> 
   return record;
 }
 
+export interface CrashDiagnosticsSource {
+  recentCrashTail(): string;
+}
+
 class FramesHandler implements MethodCallHandler {
   private plugin: ServicePlugin;
 
@@ -80,10 +84,17 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
   private observerId: number | null = null;
   private observerSink: EventSink | null = null;
   private notifications: NotificationManager;
+  private crashSource: CrashDiagnosticsSource | undefined;
   private background: boolean = false;
+  private frameSession: number = 0;
 
-  constructor(context: common.UIAbilityContext, notifications: NotificationManager) {
+  constructor(
+    context: common.UIAbilityContext,
+    notifications: NotificationManager,
+    crashSource?: CrashDiagnosticsSource,
+  ) {
     this.notifications = notifications;
+    this.crashSource = crashSource;
     const callbacks: BridgeCallbacks = {
       onObservation: (snapshot: string): void => {
         this.handleObservation(snapshot);
@@ -104,9 +115,14 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
         this.channel?.invokeMethod('usageKept', null);
       },
       onDisconnected: (): void => {
-        this.pushFrameClosed();
+        this.frameSession = 0;
+        const tail = this.crashTail();
+        this.pushFrameClosed(tail);
         if (this.observerSink !== null) {
-          this.observerSink.error('DETACHED', 'Service extension disconnected', null);
+          const message = tail.length > 0
+            ? `Service extension disconnected: ${tail}`
+            : 'Service extension disconnected';
+          this.observerSink.error('DETACHED', message, null);
           this.observerSink = null;
         }
         this.updateBackground(false);
@@ -220,14 +236,27 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
     channel.invokeMethod('frame', bytes);
   }
 
-  private pushFrameClosed(): void {
-    this.framesChannel?.invokeMethod('disconnected', 'the core session ended');
+  private crashTail(): string {
+    try {
+      return this.crashSource?.recentCrashTail() ?? '';
+    } catch (_error) {
+      return '';
+    }
+  }
+
+  private pushFrameClosed(tail: string = ''): void {
+    const base = 'the core session ended';
+    this.framesChannel?.invokeMethod(
+      'disconnected',
+      tail.length > 0 ? `${base}: ${tail}` : base,
+    );
   }
 
   onFramesCall(call: MethodCall, result: MethodResult): void {
     switch (call.method) {
       case 'open':
         this.bridge.command('frameOpen').then((value: Object | null): void => {
+          this.frameSession = typeof value === 'number' ? value as number : 0;
           result.success(value);
         }).catch((error: Error): void => {
           result.error('FRAME_OPEN', errorMessage(error), null);
@@ -247,13 +276,24 @@ export default class ServicePlugin implements FlutterPlugin, MethodCallHandler {
         });
         break;
       }
-      case 'close':
-        this.bridge.command('frameClose').then((): void => {
+      case 'close': {
+        const requested = recordOfArgs(call.args)['session'];
+        const session = typeof requested === 'number' ? requested as number : 0;
+        if (session !== 0 && this.frameSession !== 0 && session !== this.frameSession) {
+          result.success(null);
+          return;
+        }
+        const args: Record<string, Object> | undefined = session !== 0 ? { 'session': session } : undefined;
+        this.bridge.command('frameClose', args).then((): void => {
+          if (session === 0 || this.frameSession === session) {
+            this.frameSession = 0;
+          }
           result.success(null);
         }).catch((error: Error): void => {
           result.error('FRAME_CLOSE', errorMessage(error), null);
         });
         break;
+      }
       default:
         result.notImplemented();
     }

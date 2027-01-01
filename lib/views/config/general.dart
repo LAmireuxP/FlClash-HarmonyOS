@@ -292,19 +292,19 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.minimizeOnExit,
         update: (state, value) => state.copyWith(minimizeOnExit: value),
       ),
-      if (system.isAndroid) ...[
+      if (system.isAndroid)
         _appSettingToggle(
           title: (l) => l.exclude,
           select: (state) => state.hidden,
           update: (state, value) => state.copyWith(hidden: value),
         ),
+      if (system.isMobile)
         _appSettingToggle(
           title: (l) => l.showNotificationStopAction,
           select: (state) => state.showNotificationStopAction,
           update: (state, value) =>
               state.copyWith(showNotificationStopAction: value),
         ),
-      ],
     ];
   }
 

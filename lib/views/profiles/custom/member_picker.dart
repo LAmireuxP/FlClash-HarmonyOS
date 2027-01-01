@@ -44,6 +44,13 @@ class _Category {
   const _Category({required this.label, required this.entries});
 }
 
+class _PickerGroupsMemory extends CollapsibleGroupsMemory {
+  var expanded = false;
+
+  @override
+  bool isOpen(CollapsibleGroup group) => expanded || super.isOpen(group);
+}
+
 class MemberPicker<M> extends ConsumerStatefulWidget {
   final MemberHost<M> host;
 
@@ -62,6 +69,7 @@ class _MemberPickerState<M> extends ConsumerState<MemberPicker<M>> {
   late final _origin = ref.read(_host.state);
   var _selected = <Member>[];
   var _query = SearchQuery('');
+  final _groupsMemory = _PickerGroupsMemory();
 
   void _handleSearch(String query) {
     setState(() {
@@ -206,6 +214,7 @@ class _MemberPickerState<M> extends ConsumerState<MemberPicker<M>> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    _groupsMemory.expanded = _query.isNotEmpty;
     final categories = [
       for (final category in _categories(appLocalizations))
         _Category(
@@ -243,16 +252,20 @@ class _MemberPickerState<M> extends ConsumerState<MemberPicker<M>> {
                 ),
                 sliver: SliverMainAxisGroup(
                   slivers: [
-                    for (final category in categories)
-                      SliverCollapsibleSection(
-                        key: ValueKey(category.label),
-                        label: category.label,
-                        collapsible: _query.isEmpty,
-                        initiallyExpanded: false,
-                        itemCount: category.entries.length,
-                        itemBuilder: (_, index) =>
-                            _buildEntry(category.entries[index]),
-                      ),
+                    SliverCollapsibleGroups(
+                      memory: _groupsMemory,
+                      groups: [
+                        for (final category in categories)
+                          CollapsibleGroup(
+                            key: category.label,
+                            label: category.label,
+                            value: '${category.entries.length}',
+                            itemCount: category.entries.length,
+                          ),
+                      ],
+                      itemBuilder: (_, group, index) =>
+                          _buildEntry(categories[group].entries[index]),
+                    ),
                   ],
                 ),
               ),

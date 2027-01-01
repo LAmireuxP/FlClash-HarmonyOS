@@ -7,7 +7,6 @@ import 'package:fl_clash/manager/app_manager.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/appearance/appearance.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -137,7 +136,7 @@ class _HomeShell extends ConsumerWidget {
                         child: NavigationDock(
                           destinations: [
                             for (final item in navigationItems)
-                              NavigationDockDestination(
+                              NavigationDestination(
                                 glyph: item.glyph,
                                 label: item.label.label,
                               ),
@@ -159,12 +158,9 @@ class _HomeShell extends ConsumerWidget {
             child: _NavigationPadding(
               child: NavigationBar(
                 destinations: [
-                  for (final (index, item) in navigationItems.indexed)
+                  for (final item in navigationItems)
                     NavigationDestination(
-                      icon: AnimatedGlyph(
-                        glyph: item.glyph,
-                        filled: index == state.currentIndex,
-                      ),
+                      glyph: item.glyph,
                       label: item.label.label,
                     ),
                 ],

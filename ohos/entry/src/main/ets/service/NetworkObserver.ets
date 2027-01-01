@@ -6,8 +6,165 @@ import { errorMessage, logWarn } from '../utils/Log';
 const DNS_PORT = 53;
 const TUN_DNS_V4 = '198.18.0.2';
 const TUN_DNS_V6 = 'fdfe:dcba:9876::2';
-const UPDATE_DEBOUNCE_MILLIS = 200;
-const RETRY_MILLIS = 1_000;
+export const UPDATE_WINDOW_MILLIS = 500;
+export const UPDATE_MAX_WAIT_MILLIS = 1500;
+export const RETRY_DELAYS_MILLIS: number[] = [1_000, 3_000, 10_000];
+export const CHANGE_NONE = 0;
+export const CHANGE_DNS = 1;
+export const CHANGE_INTERFACE = 2;
+export const CHANGE_DISCONNECTED = 3;
+
+export function unusableDnsAddress(address: string): boolean {
+  return address.length === 0 ||
+    address === '0.0.0.0' ||
+    address === '::' ||
+    address === TUN_DNS_V4 ||
+    address === TUN_DNS_V6;
+}
+
+export function sameDnsList(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function classifyNetworkChange(
+  lastNetId: number,
+  lastDns: string[],
+  selectedNetId: number,
+  dns: string[],
+  disconnected: boolean,
+): number {
+  if (selectedNetId === -1) {
+    return lastNetId !== -1 ? CHANGE_DISCONNECTED : CHANGE_NONE;
+  }
+  if (lastNetId !== -1 && (disconnected || lastNetId !== selectedNetId)) {
+    return CHANGE_INTERFACE;
+  }
+  return sameDnsList(lastDns, dns) ? CHANGE_NONE : CHANGE_DNS;
+}
+
+export function bearerRankOf(types: connection.NetBearType[]): number {
+  let rank = 0;
+  for (let i = 0; i < types.length; i++) {
+    const type = types[i];
+    if (type === connection.NetBearType.BEARER_VPN) {
+      return -1;
+    }
+    let value = 0;
+    if (type === connection.NetBearType.BEARER_ETHERNET) {
+      value = 4;
+    } else if (type === connection.NetBearType.BEARER_WIFI) {
+      value = 3;
+    } else if (type === connection.NetBearType.BEARER_CELLULAR) {
+      value = 2;
+    } else if (type === connection.NetBearType.BEARER_BLUETOOTH) {
+      value = 1;
+    }
+    if (value > rank) {
+      rank = value;
+    }
+  }
+  return rank;
+}
+
+export function networkRankOf(
+  bearerTypes: connection.NetBearType[],
+  networkCap: connection.NetCap[],
+): number {
+  const bearer = bearerRankOf(bearerTypes);
+  if (bearer < 0) {
+    return -1;
+  }
+  let rank = bearer;
+  for (let i = 0; i < networkCap.length; i++) {
+    const capability = networkCap[i];
+    if (capability === connection.NetCap.NET_CAPABILITY_INTERNET) {
+      rank += 10;
+    } else if (capability === connection.NetCap.NET_CAPABILITY_VALIDATED) {
+      rank += 100;
+    }
+  }
+  return rank;
+}
+
+export class UpdateCoalescer {
+  private windowMs: number;
+  private maxWaitMs: number;
+  private firstAt: number = -1;
+  private lastAt: number = -1;
+
+  constructor(windowMs: number = UPDATE_WINDOW_MILLIS, maxWaitMs: number = UPDATE_MAX_WAIT_MILLIS) {
+    this.windowMs = windowMs;
+    this.maxWaitMs = maxWaitMs;
+  }
+
+  request(now: number): number {
+    if (this.firstAt < 0) {
+      this.firstAt = now;
+    }
+    this.lastAt = now;
+    return this.dueAt();
+  }
+
+  dueAt(): number {
+    if (this.firstAt < 0) {
+      return -1;
+    }
+    const trailing = this.lastAt + this.windowMs;
+    const deadline = this.firstAt + this.maxWaitMs;
+    return trailing < deadline ? trailing : deadline;
+  }
+
+  dueNow(now: number): boolean {
+    return this.firstAt >= 0 && now >= this.dueAt();
+  }
+
+  pending(): boolean {
+    return this.firstAt >= 0;
+  }
+
+  reset(): void {
+    this.firstAt = -1;
+    this.lastAt = -1;
+  }
+}
+
+export class BackoffRetry {
+  private delays: number[];
+  private attempt: number = 0;
+
+  constructor(delays: number[] = RETRY_DELAYS_MILLIS) {
+    this.delays = delays;
+  }
+
+  next(): number | null {
+    if (this.attempt >= this.delays.length) {
+      return null;
+    }
+    const delay = this.delays[this.attempt];
+    this.attempt++;
+    return delay;
+  }
+
+  exhausted(): boolean {
+    return this.attempt >= this.delays.length;
+  }
+
+  attempts(): number {
+    return this.attempt;
+  }
+
+  reset(): void {
+    this.attempt = 0;
+  }
+}
 
 export class NetworkObserver {
   private netConnection: connection.NetConnection;
@@ -23,6 +180,8 @@ export class NetworkObserver {
   private pendingDns: string[] = [];
   private pendingNetId: number = -1;
   private pendingChanged: boolean = false;
+  private coalescer: UpdateCoalescer = new UpdateCoalescer(UPDATE_WINDOW_MILLIS, UPDATE_MAX_WAIT_MILLIS);
+  private retry: BackoffRetry = new BackoffRetry(RETRY_DELAYS_MILLIS);
 
   constructor(core: CoreOperations) {
     this.core = core;
@@ -36,7 +195,7 @@ export class NetworkObserver {
     this.netConnection.on('netAvailable', (handle: connection.NetHandle): void => {
       if (handle !== undefined && handle.netId !== undefined) {
         this.observe(handle);
-        this.scheduleUpdate();
+        this.onNetworkEvent();
       }
     });
     this.netConnection.on('netCapabilitiesChange', (info: connection.NetCapabilityInfo): void => {
@@ -50,7 +209,7 @@ export class NetworkObserver {
         if (netCap.networkCap !== undefined) {
           network.networkCap = netCap.networkCap;
         }
-        this.scheduleUpdate();
+        this.onNetworkEvent();
       }
     });
     this.netConnection.on('netConnectionPropertiesChange', (info: connection.NetConnectionPropertyInfo): void => {
@@ -59,13 +218,13 @@ export class NetworkObserver {
       if (netId !== undefined && dnses !== undefined) {
         const network = this.ensureNetwork(netId);
         network.dnses = dnses;
-        this.scheduleUpdate();
+        this.onNetworkEvent();
       }
     });
     this.netConnection.on('netLost', (handle: connection.NetHandle): void => {
       if (handle !== undefined && handle.netId !== undefined) {
         this.networkMap.delete(handle.netId);
-        this.scheduleUpdate();
+        this.onNetworkEvent();
       }
     });
     this.netConnection.register((err: Error): void => {
@@ -135,10 +294,7 @@ export class NetworkObserver {
       clearTimeout(this.updateTimer);
       this.updateTimer = -1;
     }
-    if (this.retryTimer !== -1) {
-      clearTimeout(this.retryTimer);
-      this.retryTimer = -1;
-    }
+    this.clearRetryTimer();
     this.networkMap.clear();
     this.selectedNetId = -1;
     this.lastDns = [];
@@ -147,6 +303,8 @@ export class NetworkObserver {
     this.pendingDns = [];
     this.pendingNetId = -1;
     this.pendingChanged = false;
+    this.coalescer.reset();
+    this.retry.reset();
     this.netConnection.unregister((err: Error): void => {
       if (err) {
         logWarn(`unable to stop observing networks: ${errorMessage(err)}`);
@@ -154,80 +312,45 @@ export class NetworkObserver {
     });
   }
 
+  private onNetworkEvent(): void {
+    if (this.retry.exhausted()) {
+      this.retry.reset();
+    }
+    this.scheduleUpdate();
+  }
+
   private scheduleUpdate(): void {
-    if (!this.started || this.updateTimer !== -1) {
+    if (!this.started) {
       return;
+    }
+    const now = Date.now();
+    const due = this.coalescer.request(now);
+    const delay = due > now ? due - now : 0;
+    if (this.updateTimer !== -1) {
+      clearTimeout(this.updateTimer);
     }
     this.updateTimer = setTimeout((): void => {
       this.updateTimer = -1;
       if (!this.started) {
         return;
       }
+      this.coalescer.reset();
       this.select();
       this.publish();
-    }, UPDATE_DEBOUNCE_MILLIS);
-  }
-
-  private bearerRank(types: connection.NetBearType[]): number {
-    let rank = 0;
-    for (let i = 0; i < types.length; i++) {
-      const type = types[i];
-      if (type === connection.NetBearType.BEARER_VPN) {
-        return -1;
-      }
-      let value = 0;
-      if (type === connection.NetBearType.BEARER_ETHERNET) {
-        value = 4;
-      } else if (type === connection.NetBearType.BEARER_WIFI) {
-        value = 3;
-      } else if (type === connection.NetBearType.BEARER_CELLULAR) {
-        value = 2;
-      } else if (type === connection.NetBearType.BEARER_BLUETOOTH) {
-        value = 1;
-      }
-      if (value > rank) {
-        rank = value;
-      }
-    }
-    return rank;
-  }
-
-  private networkRank(network: Network): number {
-    const bearer = this.bearerRank(network.bearerTypes);
-    if (bearer < 0) {
-      return -1;
-    }
-    let rank = bearer;
-    for (let i = 0; i < network.networkCap.length; i++) {
-      const capability = network.networkCap[i];
-      if (capability === connection.NetCap.NET_CAPABILITY_INTERNET) {
-        rank += 10;
-      } else if (capability === connection.NetCap.NET_CAPABILITY_VALIDATED) {
-        rank += 100;
-      }
-    }
-    return rank;
+    }, delay);
   }
 
   private select(): void {
     let bestId = -1;
     let bestRank = -1;
     this.networkMap.forEach((network: Network, netId: number): void => {
-      const rank = this.networkRank(network);
+      const rank = networkRankOf(network.bearerTypes, network.networkCap);
       if (rank > bestRank) {
         bestRank = rank;
         bestId = netId;
       }
     });
     this.selectedNetId = bestId;
-  }
-
-  private unusableDns(address: string): boolean {
-    return address.length === 0 ||
-      address === '0.0.0.0' ||
-      address === '::' ||
-      address === TUN_DNS_V4 ||
-      address === TUN_DNS_V6;
   }
 
   private asSocketAddress(address: connection.NetAddress, port: number): string {
@@ -250,7 +373,7 @@ export class NetworkObserver {
     if (network !== undefined) {
       for (let i = 0; i < network.dnses.length; i++) {
         const address = network.dnses[i];
-        if (this.unusableDns(address.address)) {
+        if (unusableDnsAddress(address.address)) {
           continue;
         }
         const text = this.asSocketAddress(address, DNS_PORT);
@@ -259,22 +382,15 @@ export class NetworkObserver {
         }
       }
     }
-    const changed = this.lastNetId !== -1 && (this.disconnected || this.lastNetId !== selected);
-    let sameDns = dnsList.length === this.lastDns.length;
-    if (sameDns) {
-      for (let i = 0; i < dnsList.length; i++) {
-        if (dnsList[i] !== this.lastDns[i]) {
-          sameDns = false;
-          break;
-        }
-      }
-    }
-    if (sameDns && !changed) {
+    const kind = classifyNetworkChange(this.lastNetId, this.lastDns, selected, dnsList, this.disconnected);
+    if (kind === CHANGE_NONE) {
       return;
     }
     this.pendingDns = dnsList;
     this.pendingNetId = selected;
-    this.pendingChanged = changed;
+    this.pendingChanged = kind === CHANGE_INTERFACE;
+    this.clearRetryTimer();
+    this.retry.reset();
     this.sendUpdate();
   }
 
@@ -287,19 +403,34 @@ export class NetworkObserver {
       this.lastDns = this.pendingDns;
       this.lastNetId = this.pendingNetId;
       this.disconnected = false;
-      if (this.retryTimer !== -1) {
-        clearTimeout(this.retryTimer);
-        this.retryTimer = -1;
-      }
+      this.retry.reset();
+      this.clearRetryTimer();
       return;
     }
-    if (this.retryTimer === -1) {
-      this.retryTimer = setTimeout((): void => {
-        this.retryTimer = -1;
-        if (this.started) {
-          this.sendUpdate();
-        }
-      }, RETRY_MILLIS);
+    this.scheduleRetry();
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer !== -1) {
+      return;
+    }
+    const delay = this.retry.next();
+    if (delay === null) {
+      return;
+    }
+    this.retryTimer = setTimeout((): void => {
+      this.retryTimer = -1;
+      if (!this.started) {
+        return;
+      }
+      this.sendUpdate();
+    }, delay);
+  }
+
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== -1) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = -1;
     }
   }
 }

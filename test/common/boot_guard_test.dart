@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
+import 'package:fl_clash/common/system.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _RecordStore {
@@ -185,5 +186,19 @@ void main() {
     expect(guard.decision.recovery, BootRecovery.none);
     expect(store.writes, 0);
     expect(store.record?.stage, BootStage.starting);
+  });
+
+  test('the default guard follows the mobile platform support flag', () async {
+    final store = _RecordStore();
+    final guard = BootGuard(
+      readRecord: store.read,
+      writeRecord: store.write,
+      readExitInfo: () async => null,
+      now: () => 5000,
+    );
+
+    await guard.evaluate(profileId: 7);
+
+    expect(store.writes, system.isMobile ? 1 : 0);
   });
 }

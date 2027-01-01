@@ -1,12 +1,22 @@
 #include "napi/native_api.h"
 
+#include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <memory>
 #include <mutex>
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -447,6 +457,230 @@ static napi_value AdoptFd(napi_env env, napi_callback_info info) {
     return result;
 }
 
+static const size_t kDiagPathMax = 512;
+static const off_t kDiagMaxBytes = 256 * 1024;
+static const char kDiagHex[] = "0123456789abcdef";
+static char g_diag_path[kDiagPathMax] = {0};
+static std::atomic<bool> g_diag_ready{false};
+
+struct DiagBuffer {
+    char data[640];
+    size_t size = 0;
+};
+
+static void DiagAppend(DiagBuffer *buffer, const char *text) {
+    while (*text != '\0' && buffer->size < sizeof(buffer->data)) {
+        buffer->data[buffer->size++] = *text++;
+    }
+}
+
+static void DiagAppendDec(DiagBuffer *buffer, unsigned int value) {
+    char digits[12];
+    size_t count = 0;
+    do {
+        digits[count++] = static_cast<char>('0' + (value % 10));
+        value /= 10;
+    } while (value != 0 && count < sizeof(digits));
+    while (count > 0 && buffer->size < sizeof(buffer->data)) {
+        buffer->data[buffer->size++] = digits[--count];
+    }
+}
+
+static void DiagAppendU64(DiagBuffer *buffer, uint64_t value) {
+    char digits[20];
+    size_t count = 0;
+    do {
+        digits[count++] = static_cast<char>('0' + (value % 10));
+        value /= 10;
+    } while (value != 0 && count < sizeof(digits));
+    while (count > 0 && buffer->size < sizeof(buffer->data)) {
+        buffer->data[buffer->size++] = digits[--count];
+    }
+}
+
+static void DiagAppendHex(DiagBuffer *buffer, uintptr_t value) {
+    char digits[2 * sizeof(uintptr_t)];
+    size_t count = 0;
+    do {
+        digits[count++] = kDiagHex[value & 0xf];
+        value >>= 4;
+    } while (value != 0 && count < sizeof(digits));
+    DiagAppend(buffer, "0x");
+    while (count > 0 && buffer->size < sizeof(buffer->data)) {
+        buffer->data[buffer->size++] = digits[--count];
+    }
+}
+
+static void WriteAll(int fd, const char *data, size_t size) {
+    size_t written = 0;
+    while (written < size) {
+        const ssize_t count = write(fd, data + written, size - written);
+        if (count <= 0) {
+            if (count < 0 && errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+        written += static_cast<size_t>(count);
+    }
+}
+
+static void DiagAppendComm(DiagBuffer *buffer) {
+    const int fd = open("/proc/self/comm", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        DiagAppend(buffer, "?");
+        return;
+    }
+    char comm[32];
+    const ssize_t length = read(fd, comm, sizeof(comm));
+    close(fd);
+    if (length <= 0) {
+        DiagAppend(buffer, "?");
+        return;
+    }
+    size_t end = static_cast<size_t>(length);
+    while (end > 0 && (comm[end - 1] == '\n' || comm[end - 1] == '\r')) {
+        end--;
+    }
+    for (size_t i = 0; i < end; i++) {
+        const unsigned char c = static_cast<unsigned char>(comm[i]);
+        if (c < 0x20 || c > 0x7e) {
+            comm[i] = '_';
+        }
+    }
+    bool hasChar = false;
+    for (size_t i = 0; i < end && buffer->size < sizeof(buffer->data); i++) {
+        buffer->data[buffer->size++] = comm[i];
+        hasChar = true;
+    }
+    if (!hasChar) {
+        DiagAppend(buffer, "?");
+    }
+}
+
+static uintptr_t CrashPc(void *context) {
+#if defined(__aarch64__)
+    if (context == nullptr) {
+        return 0;
+    }
+    const ucontext_t *ucontext = static_cast<const ucontext_t *>(context);
+    return static_cast<uintptr_t>(ucontext->uc_mcontext.pc);
+#else
+    (void)context;
+    return 0;
+#endif
+}
+
+static uintptr_t CrashLr(void *context) {
+#if defined(__aarch64__)
+    if (context == nullptr) {
+        return 0;
+    }
+    const ucontext_t *ucontext = static_cast<const ucontext_t *>(context);
+    return static_cast<uintptr_t>(ucontext->uc_mcontext.regs[30]);
+#else
+    (void)context;
+    return 0;
+#endif
+}
+
+static void TruncateDiagIfNeeded(int fd) {
+    struct stat st;
+    if (fstat(fd, &st) == 0 && st.st_size > kDiagMaxBytes) {
+        if (ftruncate(fd, 0) == 0) {
+            lseek(fd, 0, SEEK_END);
+        }
+    }
+}
+
+static void CrashSignalHandler(int signalNumber, siginfo_t *info, void *context) {
+    if (g_diag_ready.load(std::memory_order_acquire)) {
+        const int fd = open(g_diag_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        if (fd >= 0) {
+            TruncateDiagIfNeeded(fd);
+            struct timespec now;
+            uint64_t now_ms = 0;
+            if (clock_gettime(CLOCK_REALTIME, &now) == 0 && now.tv_sec >= 0) {
+                now_ms = static_cast<uint64_t>(now.tv_sec) * 1000ULL +
+                         static_cast<uint64_t>(now.tv_nsec) / 1000000ULL;
+            }
+            DiagBuffer buffer;
+            DiagAppend(&buffer, "[CRASH] ts=");
+            DiagAppendU64(&buffer, now_ms);
+            DiagAppend(&buffer, " signal=");
+            DiagAppendDec(&buffer, static_cast<unsigned int>(signalNumber));
+            DiagAppend(&buffer, " code=");
+            DiagAppendDec(&buffer, info != nullptr ? static_cast<unsigned int>(info->si_code) : 0U);
+            DiagAppend(&buffer, " addr=");
+            DiagAppendHex(&buffer, info != nullptr ? reinterpret_cast<uintptr_t>(info->si_addr) : 0U);
+            DiagAppend(&buffer, " pc=");
+            DiagAppendHex(&buffer, CrashPc(context));
+            DiagAppend(&buffer, " lr=");
+            DiagAppendHex(&buffer, CrashLr(context));
+            DiagAppend(&buffer, " comm=");
+            DiagAppendComm(&buffer);
+            DiagAppend(&buffer, "\n");
+            WriteAll(fd, buffer.data, buffer.size);
+            close(fd);
+        }
+    }
+    raise(signalNumber);
+    _exit(128 + signalNumber);
+}
+
+static void InstallCrashHandler(int signalNumber) {
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_sigaction = CrashSignalHandler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigaction(signalNumber, &action, nullptr);
+}
+
+static napi_value InitDiagnostics(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    napi_value result = nullptr;
+    if (argc < 1) {
+        napi_create_int32(env, -1, &result);
+        return result;
+    }
+    napi_valuetype type = napi_undefined;
+    napi_typeof(env, argv[0], &type);
+    if (type != napi_string) {
+        napi_create_int32(env, -1, &result);
+        return result;
+    }
+    char path[kDiagPathMax];
+    memset(path, 0, sizeof(path));
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, argv[0], path, sizeof(path), &length) != napi_ok ||
+        length == 0 || length >= sizeof(path) - 1) {
+        napi_create_int32(env, -1, &result);
+        return result;
+    }
+    g_diag_ready.store(false, std::memory_order_relaxed);
+    memcpy(g_diag_path, path, length + 1);
+    const int fd = open(g_diag_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        g_diag_path[0] = '\0';
+        napi_create_int32(env, -1, &result);
+        return result;
+    }
+    TruncateDiagIfNeeded(fd);
+    close(fd);
+    g_diag_ready.store(true, std::memory_order_release);
+    InstallCrashHandler(SIGSEGV);
+    InstallCrashHandler(SIGABRT);
+    InstallCrashHandler(SIGBUS);
+    InstallCrashHandler(SIGILL);
+    InstallCrashHandler(SIGSYS);
+    InstallCrashHandler(SIGFPE);
+    napi_create_int32(env, 0, &result);
+    return result;
+}
+
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
         {"start", nullptr, Start, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -456,6 +690,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"send", nullptr, Send, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"closeSession", nullptr, CloseSession, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"adoptFd", nullptr, AdoptFd, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"initDiagnostics", nullptr, InitDiagnostics, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

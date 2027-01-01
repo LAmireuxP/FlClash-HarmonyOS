@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/usage.dart';
@@ -428,12 +427,6 @@ class UsageRankRow extends ConsumerWidget {
         : null;
     return DecorationListItem(
       minVerticalPadding: _verticalPadding,
-      minHeight: mark == null
-          ? null
-          : math.max(
-              context.listRowHeight,
-              mark.visibleSize(context) + 2 * _verticalPadding,
-            ),
       leading: mark,
       onPressed: folded ? null : onTap,
       title: Row(

@@ -1,0 +1,20 @@
+diff --git a/ohos/src/main/module.json5 b/ohos/src/main/module.json5
+index 1ccc0ea..190cb4e 100644
+--- a/ohos/src/main/module.json5
++++ b/ohos/src/main/module.json5
+@@ -5,14 +5,5 @@
+     "deviceTypes": [
+       "default",
+     ],
+-    "requestPermissions": [
+-      {
+-        "name": "ohos.permission.CAMERA",
+-        "reason": "$string:request_perm",
+-        "usedScene": {
+-          "when": "inuse"
+-        }
+-      }
+-    ]
+   },
+ }
+\ No newline at end of file

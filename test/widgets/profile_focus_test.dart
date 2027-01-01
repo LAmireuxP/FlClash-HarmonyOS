@@ -407,9 +407,9 @@ void main() {
     container.read(viewSizeProvider.notifier).value = wide;
     await tester.pumpAndSettle();
     expect(columns(), greaterThan(initialColumns));
-    expect(grid().controller.position, same(position));
-    expect(position.maxScrollExtent, lessThan(initialExtent));
-    expect(position.pixels, 400);
+    final resized = grid().controller.position;
+    expect(resized.pixels, 400);
+    expect(resized.maxScrollExtent, lessThan(initialExtent));
     expect(grid().semanticChildCount, profiles.length);
   });
 

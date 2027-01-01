@@ -16,6 +16,8 @@ import 'backend.dart';
 import 'desktop/model.dart';
 import 'error_message.dart';
 
+const _frameConnectTimeout = Duration(seconds: 10);
+
 class CoreLib extends CoreBackend {
   static CoreLib? _instance;
 
@@ -111,6 +113,14 @@ class CoreLib extends CoreBackend {
     }
     try {
       _service.frames.connect();
+      if (_service.frames.generation == null) {
+        try {
+          await _service.frames.waitUntilConnected(_frameConnectTimeout);
+        } catch (_) {
+          _service.frames.disconnect();
+          rethrow;
+        }
+      }
     } finally {
       elapsed('frames.connect');
     }

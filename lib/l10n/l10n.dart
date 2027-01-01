@@ -5568,6 +5568,12 @@ abstract class AppLocalizations {
   /// **'The app list permission was denied, so installed apps cannot be listed. Please grant it manually in system settings.'**
   String get installedAppsPermissionDeniedMessage;
 
+  /// No description provided for @pickApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Select apps'**
+  String get pickApps;
+
   /// No description provided for @outboundIp.
   ///
   /// In en, this message translates to:
@@ -7731,7 +7737,7 @@ abstract class AppLocalizations {
   /// No description provided for @mitmTrustManual.
   ///
   /// In en, this message translates to:
-  /// **'Added by hand'**
+  /// **'Check manually'**
   String get mitmTrustManual;
 
   /// No description provided for @mitmCertificateOhosTip.

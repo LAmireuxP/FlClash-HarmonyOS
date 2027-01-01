@@ -6,7 +6,7 @@ import {
   MethodChannel,
   MethodResult,
 } from '@ohos/flutter_ohos';
-import { Want } from '@kit.AbilityKit';
+import { Want, bundleManager } from '@kit.AbilityKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { connection } from '@kit.NetworkKit';
 import { promptAction } from '@kit.ArkUI';
@@ -18,6 +18,7 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import EntryAbility from '../entryability/EntryAbility';
+import { SelectedPackage } from '../entryability/EntryAbility';
 import { APP_CHANNEL, PACKAGE_NAME } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 
@@ -34,6 +35,7 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
   private netConnection: connection.NetConnection | undefined = undefined;
   private networks: Map<number, connection.NetBearType[]> = new Map<number, connection.NetBearType[]>();
   private lastReported: string = '';
+  private lastWindowLayout: string = '';
   private publishTimer: number = -1;
   private pendingShortcut: string | null = null;
   private shortcutReady: boolean = false;
@@ -58,6 +60,7 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
     this.stopNetworkWatch();
     this.clearKnockShare();
     this.shortcutReady = false;
+    this.lastWindowLayout = '';
     this.channel?.setMethodCallHandler(null);
     this.channel = undefined;
   }
@@ -204,6 +207,11 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
   }
 
   notifyWindowLayoutChanged(windowStatus: number, foldStatus: number): void {
+    const key = `${windowStatus}:${foldStatus}`;
+    if (key === this.lastWindowLayout) {
+      return;
+    }
+    this.lastWindowLayout = key;
     const payload = new Map<string, Object>();
     payload.set('windowStatus', windowStatus);
     payload.set('foldStatus', foldStatus);
@@ -551,6 +559,68 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
     return this.ability.applySystemBarStyle(args.get('isDark') === true);
   }
 
+  private ownIconBytes(): Uint8Array | undefined {
+    try {
+      const bundleInfo = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
+      );
+      const bytes = this.ability.context.resourceManager.getMediaContentSync(bundleInfo.appInfo.iconId);
+      if (bytes !== undefined && bytes.length > 0) {
+        return bytes;
+      }
+    } catch (error) {
+      logWarn(`unable to read own icon: ${errorMessage(error as Error)}`);
+    }
+    return undefined;
+  }
+
+  private ownPackageIcon(): string {
+    try {
+      const cacheDir = `${this.ability.context.cacheDir}/app_icons`;
+      const path = `${cacheDir}/${PACKAGE_NAME}.png`;
+      if (fileIo.accessSync(path) && fileIo.statSync(path).size > 0) {
+        return path;
+      }
+      const bytes = this.ownIconBytes();
+      if (bytes === undefined) {
+        return '';
+      }
+      if (!fileIo.accessSync(cacheDir)) {
+        fileIo.mkdirSync(cacheDir, true);
+      }
+      const temp = `${path}.tmp`;
+      const file = fileIo.openSync(
+        temp,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC,
+      );
+      try {
+        fileIo.writeSync(
+          file.fd,
+          bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+        );
+      } finally {
+        fileIo.closeSync(file);
+      }
+      fileIo.renameSync(temp, path);
+      return path;
+    } catch (error) {
+      logWarn(`unable to write own icon: ${errorMessage(error as Error)}`);
+      return '';
+    }
+  }
+
+  private lastExitInfo(): Map<string, Object> | null {
+    const crashLines = this.ability.readCrashDiagnostics(4);
+    if (crashLines.length === 0) {
+      return null;
+    }
+    const info = new Map<string, Object>();
+    info.set('reason', 5);
+    info.set('timestamp', this.ability.lastCrashTimestamp());
+    info.set('description', crashLines.join(' | '));
+    return info;
+  }
+
   onMethodCall(call: MethodCall, result: MethodResult): void {
     switch (call.method) {
       case 'watchNetwork':
@@ -594,15 +664,28 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
       case 'getPackages':
         result.success('[]');
         break;
+      case 'selectPackages':
+        this.ability.selectPackages().then((packages: SelectedPackage[]): void => {
+          result.success(JSON.stringify(packages));
+        }).catch((): void => {
+          result.success('[]');
+        });
+        break;
       case 'getChinaPackageNames':
         result.success('[]');
         break;
-      case 'getPackageIcon':
-        result.success('');
+      case 'getPackageIcon': {
+        const value = this.argsOf(call.args).get('packageName');
+        const packageName = typeof value === 'string' ? value as string : '';
+        result.success(packageName === PACKAGE_NAME ? this.ownPackageIcon() : '');
         break;
-      case 'getPackageLabel':
-        result.success('');
+      }
+      case 'getPackageLabel': {
+        const value = this.argsOf(call.args).get('packageName');
+        const packageName = typeof value === 'string' ? value as string : '';
+        result.success(packageName === PACKAGE_NAME ? 'FlClash' : '');
         break;
+      }
       case 'isInstalledAppsPermissionGranted':
         result.success(true);
         break;
@@ -636,7 +719,10 @@ export default class AppPlugin implements FlutterPlugin, MethodCallHandler {
         });
         break;
       case 'getLastExitInfo':
-        result.success(null);
+        result.success(this.lastExitInfo());
+        break;
+      case 'getCrashDiagnostics':
+        result.success(this.ability.crashDiagnosticsText(8));
         break;
       case 'locateCaCertificate':
         this.locateCaCertificate(this.argsOf(call.args)).then((found: Map<string, Object>): void => {

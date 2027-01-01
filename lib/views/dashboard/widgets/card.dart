@@ -12,8 +12,9 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/shapes/shapes.dart';
+import 'package:prism_ui/outer_shadows.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/shapes/shapes.dart';
 
 part 'card_shadow.dart';
 

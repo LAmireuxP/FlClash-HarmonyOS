@@ -119,7 +119,11 @@ class FormRow extends StatelessWidget {
                     ),
                     child: Container(
                       alignment: Alignment.centerRight,
-                      height: globalState.measure.listRowHeight(),
+                      height: listRowExtent(
+                        titleHeight: globalState.measure.textHeight(
+                          ListTextScale.regular.title,
+                        ),
+                      ),
                       child: DefaultTextStyle.merge(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

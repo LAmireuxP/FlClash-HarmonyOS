@@ -85,7 +85,7 @@ index ad2f2bf..ccce68d 100644
 +  );
 +}
 diff --git a/lib/list.dart b/lib/list.dart
-index 3e0a7e4..c718cef 100644
+index 1191af0..2f22fad 100644
 --- a/lib/list.dart
 +++ b/lib/list.dart
 @@ -14,6 +14,7 @@ import 'package:prism_ui/focus.dart';
@@ -96,19 +96,11 @@ index 3e0a7e4..c718cef 100644
  import 'package:prism_ui/list_text.dart';
  import 'package:prism_ui/loading.dart';
  import 'package:prism_ui/measure.dart';
-@@ -21,6 +22,7 @@ import 'package:prism_ui/metrics.dart';
- import 'package:prism_ui/models.dart';
- import 'package:prism_ui/popup.dart';
- import 'package:prism_ui/shape.dart';
-+import 'package:prism_ui/surface.dart';
- import 'package:prism_ui/theme_data.dart';
- 
- import 'card.dart';
 diff --git a/lib/list_selected.dart b/lib/list_selected.dart
-index 98a313d..4d27a4b 100644
+index 47e42d7..f75ebb2 100644
 --- a/lib/list_selected.dart
 +++ b/lib/list_selected.dart
-@@ -12,6 +12,47 @@ BorderRadius listItemRadiusOf(ItemPosition? position) {
+@@ -21,6 +21,47 @@ BorderRadius listItemRadiusOf(
    );
  }
  
@@ -153,23 +145,46 @@ index 98a313d..4d27a4b 100644
 +  );
 +}
 +
- class DecorationListItem extends StatefulWidget {
-   final Widget title;
-   final Widget? subtitle;
-@@ -85,52 +126,63 @@ class _DecorationListItemState extends State<DecorationListItem> {
-         widget.minHeight != null &&
-         widget.subtitle == null &&
-         minHeight < unscaledRowHeight;
-+    final shape = AppShape.of(listItemRadiusOf(position));
+ /// What [trailing] keeps clear past what it draws, which a row takes off its
+ /// padding so that the drawing meets the margin.
+ double trailingInsetOf(Widget? trailing) => switch (trailing) {
+@@ -88,8 +129,10 @@ class _DecorationListItemState extends State<DecorationListItem> {
+     final sorting = sortable?.sorting ?? false;
+     final position = ItemPositionProvider.of(context)?.position;
+     final isEnd = _isEnd(position);
 +    final glass = LiquidGlassScope.of(context);
+     // A row outside a run has no neighbour to stand apart from.
+-    final segmented = position != null && SegmentedListScope.of(context);
++    final segmented =
++        position != null && (SegmentedListScope.of(context) || glass);
+     final dragged = segmented && proxyDecorator;
+     final corners = ItemCornersProvider.of(context);
+     var radius = listItemRadiusOf(
+@@ -106,6 +149,52 @@ class _DecorationListItemState extends State<DecorationListItem> {
+     }
+     final insets = context.listInsets;
+     final joins = position != null && !proxyDecorator;
++    final shape = AppShape.of(radius);
 +    final card = Card(
 +      shape: shape,
++      stateShapes: segmented && !dragged && !(corners?.partway ?? false)
++          ? _segmentStateShapes()
++          : null,
++      fill: dragged
++          ? Color.alphaBlend(
++              context.colorScheme.onSurface.withValues(
++                alpha: _draggedSegmentLayer * proxy!.lift,
++              ),
++              context.raisedSurfaceLevel.colorOf(context.colorScheme),
++            )
++          : glass
++          ? const Color(0x00000000)
++          : null,
 +      isError: widget.invalid,
 +      isSelected: widget.isSelected,
 +      padding: EdgeInsets.zero,
 +      statesController: _states,
 +      inert: sorting,
-+      fill: glass ? const Color(0x00000000) : null,
 +      onPressed: proxyDecorator ? null : widget.onPressed,
 +      child: _FillsBoundedHeight(
 +        child: ListRow(
@@ -180,20 +195,13 @@ index 98a313d..4d27a4b 100644
 +              widget.contentPadding ??
 +              EdgeInsetsDirectional.only(
 +                start: insets.leading,
-+                end: widget.trailing == null ? insets.leading : insets.trailing,
++                end: widget.trailing == null
++                    ? insets.leading
++                    : insets.trailing - trailingInsetOf(widget.trailing),
 +              ),
 +          title: _ListRowSeparatorStart(child: widget.title),
 +          subtitle: widget.subtitle,
-+          minVerticalPadding:
-+              widget.minVerticalPadding ??
-+              (shortRow
-+                  ? math.max(
-+                      0.0,
-+                      listRowVerticalPadding -
-+                          (unscaledRowHeight - minHeight) / 2,
-+                    )
-+                  : null),
-+          minHeight: minHeight,
++          minVerticalPadding: widget.minVerticalPadding,
 +          alignment: widget.alignment,
 +          horizontalTitleGap: widget.horizontalTitleGap,
 +          trailing: sortable == null
@@ -203,12 +211,25 @@ index 98a313d..4d27a4b 100644
 +      ),
 +    );
      final row = _ListRowSeparator(
-       separated: widget.separated && !proxyDecorator && !isEnd,
+       separated: widget.separated && !segmented && !proxyDecorator && !isEnd,
        emphasized: widget.invalid,
-       states: _states,
-       endIndent: insets.leading,
+@@ -116,49 +205,16 @@ class _DecorationListItemState extends State<DecorationListItem> {
+         above: joins && radius.topLeft == Radius.zero,
+         below: joins && radius.bottomLeft == Radius.zero,
+       ),
 -      child: Card(
--        shape: AppShape.of(listItemRadiusOf(position)),
+-        shape: AppShape.of(radius),
+-        stateShapes: segmented && !dragged && !(corners?.partway ?? false)
+-            ? _segmentStateShapes()
+-            : null,
+-        fill: dragged
+-            ? Color.alphaBlend(
+-                context.colorScheme.onSurface.withValues(
+-                  alpha: _draggedSegmentLayer * proxy!.lift,
+-                ),
+-                context.raisedSurfaceLevel.colorOf(context.colorScheme),
+-              )
+-            : null,
 -        isError: widget.invalid,
 -        isSelected: widget.isSelected,
 -        padding: EdgeInsets.zero,
@@ -226,20 +247,11 @@ index 98a313d..4d27a4b 100644
 -                  start: insets.leading,
 -                  end: widget.trailing == null
 -                      ? insets.leading
--                      : insets.trailing,
+-                      : insets.trailing - trailingInsetOf(widget.trailing),
 -                ),
 -            title: _ListRowSeparatorStart(child: widget.title),
 -            subtitle: widget.subtitle,
--            minVerticalPadding:
--                widget.minVerticalPadding ??
--                (shortRow
--                    ? math.max(
--                        0.0,
--                        listRowVerticalPadding -
--                            (unscaledRowHeight - minHeight) / 2,
--                      )
--                    : null),
--            minHeight: minHeight,
+-            minVerticalPadding: widget.minVerticalPadding,
 -            alignment: widget.alignment,
 -            horizontalTitleGap: widget.horizontalTitleGap,
 -            trailing: sortable == null
@@ -259,13 +271,13 @@ index 98a313d..4d27a4b 100644
 +            )
 +          : card,
      );
-     if (!proxyDecorator) {
-       return row;
+     // A change of the card's shape eases in over the button's own animation
+     // duration, which would trail the lift; the clip follows it frame by frame.
 diff --git a/lib/navigation_dock.dart b/lib/navigation_dock.dart
-index 6776fc0..9053814 100644
+index eaa4a50..2def78b 100644
 --- a/lib/navigation_dock.dart
 +++ b/lib/navigation_dock.dart
-@@ -1531,9 +1531,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
+@@ -1519,9 +1519,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
        (height, label) => math.max(height, label.height),
      );
      final glass = LiquidGlassScope.of(context);
@@ -283,7 +295,7 @@ index 6776fc0..9053814 100644
        child: Surface(
          color: glass
 diff --git a/lib/press_surface.dart b/lib/press_surface.dart
-index cbba6c9..b38e406 100644
+index 2138953..38ad744 100644
 --- a/lib/press_surface.dart
 +++ b/lib/press_surface.dart
 @@ -1,4 +1,5 @@
@@ -292,7 +304,7 @@ index cbba6c9..b38e406 100644
  
  import 'package:flutter/foundation.dart';
  import 'package:flutter/gestures.dart';
-@@ -240,7 +241,9 @@ class _PressSurfaceState extends State<PressSurface>
+@@ -258,7 +259,9 @@ class _PressSurfaceState extends State<PressSurface>
      _fadeInInk();
    }
  
@@ -303,97 +315,8 @@ index cbba6c9..b38e406 100644
  
    void _fadeInInk() {
      if (_inkHeld) {
-diff --git a/lib/scroll_behavior.dart b/lib/scroll_behavior.dart
-index ab6a9b1..afca5d9 100644
---- a/lib/scroll_behavior.dart
-+++ b/lib/scroll_behavior.dart
-@@ -6,14 +6,10 @@ import 'package:flutter/widgets.dart';
- import 'package:prism_ui/scroll.dart';
- import 'package:prism_ui/theme_data.dart';
- 
--bool isTouchPlatform(TargetPlatform platform) => switch (platform) {
--  TargetPlatform.android ||
--  TargetPlatform.iOS ||
--  TargetPlatform.fuchsia => true,
--  TargetPlatform.linux ||
--  TargetPlatform.macOS ||
--  TargetPlatform.windows => false,
--};
-+bool isTouchPlatform(TargetPlatform platform) =>
-+    platform != TargetPlatform.linux &&
-+    platform != TargetPlatform.macOS &&
-+    platform != TargetPlatform.windows;
- 
- class BaseScrollBehavior extends ScrollBehavior {
-   const BaseScrollBehavior({this.scrollbarPadding = EdgeInsets.zero});
-@@ -56,22 +52,28 @@ class BaseScrollBehavior extends ScrollBehavior {
-     Widget child,
-     ScrollableDetails details,
-   ) {
--    return switch (getPlatform(context)) {
--      TargetPlatform.android => StretchingOverscrollIndicator(
-+    final platform = getPlatform(context);
-+    if (platform == TargetPlatform.fuchsia) {
-+      return GlowingOverscrollIndicator(
-         axisDirection: details.direction,
--        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
-+        color: Theme.of(context).colorScheme.secondary,
-         child: child,
--      ),
--      TargetPlatform.fuchsia => GlowingOverscrollIndicator(
-+      );
-+    }
-+    final otherMobile =
-+        platform != TargetPlatform.iOS &&
-+        platform != TargetPlatform.fuchsia &&
-+        platform != TargetPlatform.macOS &&
-+        platform != TargetPlatform.linux &&
-+        platform != TargetPlatform.windows;
-+    if (platform == TargetPlatform.android || otherMobile) {
-+      return StretchingOverscrollIndicator(
-         axisDirection: details.direction,
--        color: Theme.of(context).colorScheme.secondary,
-+        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
-         child: child,
--      ),
--      TargetPlatform.iOS ||
--      TargetPlatform.linux ||
--      TargetPlatform.macOS ||
--      TargetPlatform.windows => child,
--    };
-+      );
-+    }
-+    return child;
-   }
- 
-   @override
-diff --git a/lib/side_sheet.dart b/lib/side_sheet.dart
-index c683eae..df74ec6 100644
---- a/lib/side_sheet.dart
-+++ b/lib/side_sheet.dart
-@@ -250,16 +250,11 @@ class _ModalSideSheet<T> extends StatefulWidget {
- 
- class _ModalSideSheetState<T> extends State<_ModalSideSheet<T>> {
-   String _getRouteLabel(UiLocalizations localizations) {
--    switch (defaultTargetPlatform) {
--      case TargetPlatform.iOS:
--      case TargetPlatform.macOS:
--        return '';
--      case TargetPlatform.android:
--      case TargetPlatform.fuchsia:
--      case TargetPlatform.linux:
--      case TargetPlatform.windows:
--        return localizations.dialog;
-+    if (defaultTargetPlatform == TargetPlatform.iOS ||
-+        defaultTargetPlatform == TargetPlatform.macOS) {
-+      return '';
-     }
-+    return localizations.dialog;
-   }
- 
-   EdgeInsets _getNewClipDetails(Size topLayerSize) {
 diff --git a/lib/text_field.dart b/lib/text_field.dart
-index fe52f68..ab93b80 100644
+index b3553bb..7ea3067 100644
 --- a/lib/text_field.dart
 +++ b/lib/text_field.dart
 @@ -884,7 +884,8 @@ class _TextFieldState extends State<TextField>
@@ -406,96 +329,36 @@ index fe52f68..ab93b80 100644
              _effectiveController.text.isEmpty
          ? null
          : textLoupeConfiguration.magnifierBuilder(context, controller, info),
-diff --git a/lib/text_selection_controls.dart b/lib/text_selection_controls.dart
-index 4e53895..aef4f73 100644
---- a/lib/text_selection_controls.dart
-+++ b/lib/text_selection_controls.dart
-@@ -14,24 +14,20 @@ const _knobReach = _knobDiameter - _knobOverlap;
- Color textSelectionColorOf(ColorScheme colorScheme) => colorScheme.primary
-     .withValues(alpha: colorScheme.brightness == Brightness.dark ? 0.35 : 0.2);
- 
--bool get isDesktopPlatform => switch (defaultTargetPlatform) {
--  TargetPlatform.macOS ||
--  TargetPlatform.linux ||
--  TargetPlatform.windows => true,
--  TargetPlatform.android ||
--  TargetPlatform.iOS ||
--  TargetPlatform.fuchsia => false,
--};
-+bool get isDesktopPlatform =>
-+    defaultTargetPlatform == TargetPlatform.macOS ||
-+    defaultTargetPlatform == TargetPlatform.linux ||
-+    defaultTargetPlatform == TargetPlatform.windows;
-+
-+bool _isDesktop(TargetPlatform platform) =>
-+    platform == TargetPlatform.macOS ||
-+    platform == TargetPlatform.linux ||
-+    platform == TargetPlatform.windows;
- 
- TextSelectionControls textSelectionControlsFor(TargetPlatform platform) =>
--    switch (platform) {
--      TargetPlatform.android ||
--      TargetPlatform.iOS ||
--      TargetPlatform.fuchsia => _touchTextSelectionControls,
--      TargetPlatform.macOS ||
--      TargetPlatform.linux ||
--      TargetPlatform.windows => _pointerTextSelectionControls,
--    };
-+    _isDesktop(platform)
-+    ? _pointerTextSelectionControls
-+    : _touchTextSelectionControls;
- 
- final TextSelectionControls _touchTextSelectionControls =
-     _TouchTextSelectionControls();
 diff --git a/lib/theme_data.dart b/lib/theme_data.dart
-index f5c0321..467acbd 100644
+index 9c2b351..64241f9 100644
 --- a/lib/theme_data.dart
 +++ b/lib/theme_data.dart
-@@ -62,6 +62,7 @@ ColorScheme _defaultScheme(Brightness brightness) =>
+@@ -61,6 +61,7 @@ ColorScheme _defaultScheme(Brightness brightness) =>
    TargetPlatform.macOS => (family: '.AppleSystemUIFont', fallback: null),
    TargetPlatform.windows => (family: 'Segoe UI', fallback: null),
    TargetPlatform.linux => (family: 'Roboto', fallback: _linuxFallback),
 +  TargetPlatform.ohos => (family: 'HarmonyOS Sans', fallback: null),
+   _ => (family: 'Roboto', fallback: null),
  };
  
- class ThemeData {
-@@ -75,12 +76,10 @@ class ThemeData {
-   }) {
-     final scheme =
-         colorScheme ?? _defaultScheme(brightness ?? Brightness.light);
--    final desktop = switch (defaultTargetPlatform) {
--      TargetPlatform.macOS ||
--      TargetPlatform.windows ||
--      TargetPlatform.linux => true,
--      _ => false,
--    };
-+    final desktop =
-+        defaultTargetPlatform == TargetPlatform.macOS ||
-+        defaultTargetPlatform == TargetPlatform.windows ||
-+        defaultTargetPlatform == TargetPlatform.linux;
-     return ThemeData._(
-       colorScheme: scheme,
-       elevatedColorScheme: scheme.elevated,
-diff --git a/lib/tooltip.dart b/lib/tooltip.dart
-index c63c402..5819934 100644
---- a/lib/tooltip.dart
-+++ b/lib/tooltip.dart
-@@ -55,14 +55,10 @@ class _TooltipBox extends StatelessWidget {
- 
-   @override
-   Widget build(BuildContext context) {
--    final desktop = switch (defaultTargetPlatform) {
--      TargetPlatform.macOS ||
--      TargetPlatform.linux ||
--      TargetPlatform.windows => true,
--      TargetPlatform.android ||
--      TargetPlatform.fuchsia ||
--      TargetPlatform.iOS => false,
--    };
-+    final desktop =
-+        defaultTargetPlatform == TargetPlatform.macOS ||
-+        defaultTargetPlatform == TargetPlatform.linux ||
-+        defaultTargetPlatform == TargetPlatform.windows;
-     final dark = Theme.brightnessOf(context) == Brightness.dark;
-     final style = AppTextStyle.subheadline
-         .of(context)
+diff --git a/test/widgets/mobile_view_scroll_test.dart b/test/widgets/mobile_view_scroll_test.dart
+index d26fe60..ab5a8f8 100644
+--- a/test/widgets/mobile_view_scroll_test.dart
++++ b/test/widgets/mobile_view_scroll_test.dart
+@@ -179,11 +179,13 @@ void main() {
+         defaultTargetPlatform == TargetPlatform.iOS ||
+         defaultTargetPlatform == TargetPlatform.macOS;
+     expect(pastEnd(), bounces ? greaterThan(20) : 0);
++    // The OHOS fork gives ohos the android overscroll, stretch included.
++    final stretches =
++        defaultTargetPlatform == TargetPlatform.android ||
++        defaultTargetPlatform == TargetPlatform.ohos;
+     expect(
+       find.byType(StretchingOverscrollIndicator),
+-      defaultTargetPlatform == TargetPlatform.android
+-          ? findsOneWidget
+-          : findsNothing,
++      stretches ? findsOneWidget : findsNothing,
+     );
+     await finger.up();
+     await tester.pumpAndSettle();

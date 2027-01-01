@@ -738,8 +738,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final sheet = tester.getSize(find.byType(ServiceStatusSheet)).height;
-    final row = tester.getSize(find.byType(ListRow)).height;
-    expect(sheet, lessThan(sheetAppBarHeight + row * 3));
+    expect(sheet, closeTo(800 * snapSheetDetents.first, 16));
   });
 
   Finder checkAllButton() => find.ancestor(

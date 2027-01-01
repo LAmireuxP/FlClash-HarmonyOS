@@ -49,13 +49,15 @@ Future<void> expectRowNeedsNoKeepAlive(WidgetTester tester, Finder row) async {
       .position;
   final start = position.pixels;
   position.jumpTo(
-    start == position.maxScrollExtent
+    start >= position.maxScrollExtent
         ? position.minScrollExtent
         : position.maxScrollExtent,
   );
   await tester.pump();
   expect(row, findsNothing);
-  position.jumpTo(start);
+  position.jumpTo(
+    start.clamp(position.minScrollExtent, position.maxScrollExtent),
+  );
   await tester.pump();
   expectNoneAsks();
   expect(press(), 0);

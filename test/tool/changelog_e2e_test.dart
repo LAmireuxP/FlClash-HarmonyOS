@@ -65,6 +65,22 @@ void main() {
     expect(versions.single.date, '2026-01-02');
   });
 
+  test('a squashed history without the boundary tag starts at its root', () {
+    final changelog = ChangelogBuilder(
+      Git(workingDirectory: repo.path),
+    ).build().changelog;
+
+    expect(changelog.versions.map((version) => version.tag), [
+      'v1.1.0',
+      'v1.0.0',
+    ]);
+    final features = changelog.versions.first.groups
+        .firstWhere((group) => group.type == ChangelogType.feat)
+        .entries
+        .map((entry) => entry.text);
+    expect(features, ['Second feature', 'First feature']);
+  });
+
   test('preserves frozen history before the first structured release', () {
     git(['checkout', '--quiet', '--orphan', 'frozen-history']);
     commit('chore: optimize commented policy');

@@ -204,7 +204,13 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     required VoidCallback onPressed,
   }) {
     final appLocalizations = context.appLocalizations;
-    return MinFilledButtonTheme(
+    return ButtonTheme.merge(
+      data: const ButtonThemeData(
+        filled: ButtonStyle(
+          padding: EdgeInsets.symmetric(horizontal: 8),
+          tapTargetSize: TapTargetSize.shrinkWrap,
+        ),
+      ),
       child: ElasticButton(
         child: FilledButton(
           style: ButtonStyle.from(

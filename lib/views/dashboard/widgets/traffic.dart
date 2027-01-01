@@ -77,25 +77,44 @@ class _Figure extends StatelessWidget {
   }
 }
 
-class _SpeedChart extends LineChart {
-  _SpeedChart(BuildContext context, TrafficDirection direction, this.traffics)
-    : super.monotone(
-        key: ValueKey(direction),
-        values: [for (final t in traffics.list) direction.of(t).toDouble()],
-        revision: traffics.revision,
-        capacity: traffics.maxLength,
-        minScale: _minSpeedScale,
-        color: direction.colorOf(context),
-      );
+class _SpeedChart extends StatefulWidget {
+  const _SpeedChart({
+    super.key,
+    required this.direction,
+    required this.traffics,
+  });
 
+  final TrafficDirection direction;
   final FixedList<Traffic> traffics;
 
   @override
-  int? appendedSince(_SpeedChart previous) {
-    if (revision == previous.revision && traffics != previous.traffics) {
-      return null;
+  State<_SpeedChart> createState() => _SpeedChartState();
+}
+
+class _SpeedChartState extends State<_SpeedChart> {
+  var _epoch = 0;
+
+  @override
+  void didUpdateWidget(_SpeedChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.traffics.revision == oldWidget.traffics.revision &&
+        widget.traffics != oldWidget.traffics) {
+      _epoch++;
     }
-    return super.appendedSince(previous);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final traffics = widget.traffics;
+    final direction = widget.direction;
+    return LineChart(
+      key: ValueKey(_epoch),
+      values: [for (final t in traffics.list) direction.of(t).toDouble()],
+      revision: traffics.revision,
+      capacity: traffics.maxLength,
+      minScale: _minSpeedScale,
+      color: direction.colorOf(context),
+    );
   }
 }
 
@@ -105,7 +124,11 @@ Widget _speedChart(
   FixedList<Traffic> traffics,
 ) {
   if (!context.isLiquid) {
-    return _SpeedChart(context, direction, traffics);
+    return _SpeedChart(
+      key: ValueKey(direction),
+      direction: direction,
+      traffics: traffics,
+    );
   }
   return AuraSpeedChart(
     key: ValueKey(direction),

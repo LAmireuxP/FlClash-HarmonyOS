@@ -145,6 +145,7 @@ const configKey = 'config';
 const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const sharedStateKey = 'sharedState';
+const packageLabelsKey = 'packageLabels';
 const hostCredentialKey = 'host_credential';
 const repository = 'LAmireuxP/FlClash-HarmonyOS';
 const maxMobileWidth = 600;

@@ -52,11 +52,22 @@ class RecordLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TonalChip(
+    final chip = TonalChip(
       label: label,
       color: tone.labelContainerColor(context),
       foregroundColor: tone.labelColor(context),
+    );
+    final onPressed = this.onPressed;
+    if (onPressed == null) {
+      return chip;
+    }
+    return PressSurface(
+      fill: tone.labelContainerColor(context),
+      shape: AppShape.sm,
+      inkColor: tone.labelColor(context),
+      childFills: true,
       onPressed: onPressed,
+      child: chip,
     );
   }
 }

@@ -6,6 +6,35 @@ import { CallbackCode, RpcCode } from '../utils/Protocol';
 import { errorMessage, logWarn } from '../utils/Log';
 
 const CONNECT_TIMEOUT_MS = 15_000;
+const STATE_COMMAND_TIMEOUT_MS = 15_000;
+const INIT_COMMAND_TIMEOUT_MS = 30_000;
+const USAGE_COMMAND_TIMEOUT_MS = 60_000;
+const SERVICE_COMMAND_TIMEOUT_MS = 300_000;
+
+function commandTimeout(method: string): number {
+  switch (method) {
+    case 'refresh':
+    case 'frameOpen':
+    case 'frameClose':
+    case 'refreshTrafficNotification':
+    case 'setUsageRecording':
+    case 'syncState':
+    case 'listUsage':
+    case 'readUsage':
+    case 'dropUsage':
+    case 'take':
+    case 'pause':
+    case 'resume':
+      return STATE_COMMAND_TIMEOUT_MS;
+    case 'init':
+      return INIT_COMMAND_TIMEOUT_MS;
+    case 'collectUsage':
+    case 'clearUsage':
+      return USAGE_COMMAND_TIMEOUT_MS;
+    default:
+      return SERVICE_COMMAND_TIMEOUT_MS;
+  }
+}
 
 class PendingCommand {
   resolve: (value: Object | null) => void;
@@ -271,7 +300,7 @@ export class ExtensionBridge {
         this.pending.delete(id);
         entry.reject(new Error(`${method} timed out`));
       }
-    }, 600_000);
+    }, commandTimeout(method));
     this.pending.set(id, new PendingCommand(resolve_, reject_, timer));
     const message: Record<string, Object> = { 'id': id, 'method': method };
     if (args !== undefined) {
@@ -296,13 +325,12 @@ export class ExtensionBridge {
     if (remote === null) {
       throw new Error('the service extension is not connected');
     }
-    const copy = new Uint8Array(bytes);
     const send = this.frameTail.then((): Promise<void> => {
       const current = this.remote;
       if (current === null) {
         throw new Error('the service extension is not connected');
       }
-      return this.sender.sendBytes(current, RpcCode.FRAME_SEND, copy, null).then((): void => {});
+      return this.sender.sendBytes(current, RpcCode.FRAME_SEND, bytes, null).then((): void => {});
     });
     this.frameTail = send.then((): void => {}, (): void => {});
     return send;

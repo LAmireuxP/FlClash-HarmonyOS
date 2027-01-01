@@ -123,19 +123,20 @@ void main() {
 
     await tester.tap(find.text('All apps'));
     await _until(tester, () => _shows(find.text('app0')));
+    await tester.pumpAndSettle();
 
     expect(find.byType(UsageAllView), findsOneWidget);
     expect(_titled('Apps'), findsOneWidget);
     expect(_titled('Today'), findsOneWidget);
     for (var index = 0; index < 7; index++) {
-      expect(find.text('app$index'), findsOneWidget);
+      expect(_titled('app$index'), findsOneWidget);
     }
     expect(
-      tester.getTopLeft(find.text('app6')).dy,
-      lessThan(tester.getTopLeft(find.text('app0')).dy),
+      tester.getTopLeft(_titled('app6')).dy,
+      lessThan(tester.getTopLeft(_titled('app0')).dy),
     );
 
-    await tester.tap(find.text('app2'));
+    await tester.tap(_titled('app2'));
     final sheet = find.byType(UsageDetailSheet);
     await _until(
       tester,

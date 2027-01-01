@@ -36,6 +36,8 @@ const _absent = <String, String>{
   'panZoom': _platform,
   'latchBuffer': _platform,
   'ANDROID_SERIAL': _platform,
+  'releaseLimit': 'removed from the prism_ui sheet in 0.2.0',
+  'minimumLoadingDuration': 'removed from prism_ui in 0.2.0',
 };
 
 /// Guidance that describes code outside the repository, so only its paths

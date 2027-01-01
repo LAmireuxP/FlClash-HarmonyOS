@@ -235,7 +235,7 @@ class _AddedRulesContentState extends ConsumerState<AddedRulesContent> {
               index,
               animation,
             ),
-            itemExtent: ruleItemHeight,
+            estimatedItemExtent: ruleItemHeight,
             onReorderItem: ref
                 .read(profileRulesProvider(_profileId).notifier)
                 .order,

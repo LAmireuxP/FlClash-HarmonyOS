@@ -2,11 +2,11 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "FlClash VPN proxy client"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "FlClash proxy client"
     },
     {
       "name": "EntryAbility_label",
@@ -17,16 +17,8 @@
       "value": "Access the network and connect to proxy servers"
     },
     {
-      "name": "permission_reason_camera",
-      "value": "Scan QR codes to import proxy profiles"
-    },
-    {
       "name": "permission_reason_get_wifi_info",
       "value": "Read Wi-Fi information to detect the local network"
-    },
-    {
-      "name": "permission_reason_read_pasteboard",
-      "value": "Read proxy profile links copied to the clipboard"
     },
     {
       "name": "permission_reason_get_network_info",
@@ -41,20 +33,24 @@
       "value": "Provide haptic feedback for actions"
     },
     {
+      "name": "permission_reason_fraud_app_picker",
+      "value": "Pick apps for per-app proxy rules"
+    },
+    {
       "name": "shortcut_toggle_vpn",
-      "value": "开启/断开代理"
+      "value": "Toggle proxy"
     },
     {
       "name": "shortcut_mode_rule",
-      "value": "规则模式"
+      "value": "Rule mode"
     },
     {
       "name": "shortcut_mode_global",
-      "value": "全局模式"
+      "value": "Global mode"
     },
     {
       "name": "shortcut_mode_direct",
-      "value": "直连模式"
+      "value": "Direct mode"
     }
   ]
 }

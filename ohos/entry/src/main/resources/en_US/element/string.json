@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "FlClash VPN proxy client"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "FlClash proxy client"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "FlClash"
+    },
+    {
+      "name": "permission_reason_internet",
+      "value": "Access the network and connect to proxy servers"
+    },
+    {
+      "name": "permission_reason_get_wifi_info",
+      "value": "Read Wi-Fi information to detect the local network"
+    },
+    {
+      "name": "permission_reason_get_network_info",
+      "value": "Check the current network status"
+    },
+    {
+      "name": "permission_reason_access_cert_manager",
+      "value": "Install and query the user CA certificate used for MITM proxying"
+    },
+    {
+      "name": "permission_reason_vibrate",
+      "value": "Provide haptic feedback for actions"
+    },
+    {
+      "name": "permission_reason_fraud_app_picker",
+      "value": "Pick apps for per-app proxy rules"
+    },
+    {
+      "name": "shortcut_toggle_vpn",
+      "value": "Toggle proxy"
+    },
+    {
+      "name": "shortcut_mode_rule",
+      "value": "Rule mode"
+    },
+    {
+      "name": "shortcut_mode_global",
+      "value": "Global mode"
+    },
+    {
+      "name": "shortcut_mode_direct",
+      "value": "Direct mode"
+    }
+  ]
+}

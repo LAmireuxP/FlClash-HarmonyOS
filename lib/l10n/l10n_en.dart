@@ -3065,6 +3065,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The app list permission was denied, so installed apps cannot be listed. Please grant it manually in system settings.';
 
   @override
+  String get pickApps => 'Select apps';
+
+  @override
   String get outboundIp => 'Outbound IP';
 
   @override
@@ -4315,7 +4318,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mitmTrustNotInstalled => 'Not installed';
 
   @override
-  String get mitmTrustManual => 'Added by hand';
+  String get mitmTrustManual => 'Check manually';
 
   @override
   String get mitmCertificateOhosTip =>

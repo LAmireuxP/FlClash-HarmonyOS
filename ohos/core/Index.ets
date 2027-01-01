@@ -6,4 +6,5 @@ export {
   send,
   closeSession,
   adoptFd,
+  initDiagnostics,
 } from 'libcore.so'

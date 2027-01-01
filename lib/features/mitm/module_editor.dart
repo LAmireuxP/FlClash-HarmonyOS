@@ -88,7 +88,7 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
         change,
         overrides: overrides,
         hosts: config.hosts,
-        androidExclusions: system.isAndroid
+        androidExclusions: system.isMobile
             ? config.tun.routeExcludeAddress
             : null,
       ))

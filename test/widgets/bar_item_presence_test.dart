@@ -517,10 +517,7 @@ void main() {
                 child: NavigationDock(
                   destinations: [
                     for (final label in ['One', 'Two'])
-                      NavigationDockDestination(
-                        glyph: AppGlyphs.add,
-                        label: label,
-                      ),
+                      NavigationDestination(glyph: AppGlyphs.add, label: label),
                   ],
                   selectedIndex: 0,
                   onSelected: (_) {},

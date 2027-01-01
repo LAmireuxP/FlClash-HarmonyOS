@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/models/models.dart';
@@ -147,7 +149,7 @@ class _CaptureHostsState extends State<CaptureHosts> {
             radius: DashboardCorner.tableHeader,
             child: TableCells(
               columns: columns,
-              widths: widths,
+              widths: AlwaysStoppedAnimation(widths),
               height: 30 * scale,
               inset: 8,
               cells: [
@@ -267,14 +269,38 @@ class _CaptureHostsState extends State<CaptureHosts> {
                 ),
                 sliver: SliverMainAxisGroup(
                   slivers: [
-                    PinnedHeaderSliver(
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: colors.card,
-                          shape: AppShape.top(DashboardCorner.desktopCard),
-                        ),
-                        child: heading,
-                      ),
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final under = math.max(
+                          0.0,
+                          constraints.scrollOffset + constraints.overlap,
+                        );
+                        final lift = pinnedHeaderLift(under);
+                        return PinnedHeaderSliver(
+                          child: SurfaceScope(
+                            level: SurfaceLevel.card,
+                            child: PinnedHeaderCover(
+                              above: under > 0 ? constraints.overlap : 0.0,
+                              depth: lift > 0 ? DashboardCorner.desktopCard : 0,
+                              child: DecoratedBox(
+                                decoration: ShapeDecoration(
+                                  color: colors.card,
+                                  shape: AppShape.top(
+                                    DashboardCorner.desktopCard,
+                                  ),
+                                  shadows: lift > 0
+                                      ? pinnedHeaderShadows(
+                                          context.colorScheme,
+                                          lift,
+                                        )
+                                      : null,
+                                ),
+                                child: heading,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     SliverPadding(
                       padding: EdgeInsets.only(
@@ -354,7 +380,7 @@ class _HostRow extends StatelessWidget {
         style: AppTextStyle.footnote.of(context).toTabular,
         child: TableCells(
           columns: columns,
-          widths: widths,
+          widths: AlwaysStoppedAnimation(widths),
           height: rowHeight,
           inset: 8,
           cells: [

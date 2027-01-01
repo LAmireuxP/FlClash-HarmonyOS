@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/liquid_glass.dart' show LiquidGlassQuality;
 import 'package:prism_ui/scaffold.dart';
 
 import '../helpers/test_app.dart';
@@ -25,6 +26,7 @@ void main() {
     bool ready = false,
     int precedingGroups = 0,
     bool liquid = false,
+    bool glass = true,
     ThemeMode themeMode = ThemeMode.system,
   }) async {
     tester.view.physicalSize = const Size(500, 1000);
@@ -77,6 +79,7 @@ void main() {
         container: container,
         child: TestApp(
           themeMode: themeMode,
+          liquidGlass: liquid && glass ? LiquidGlassQuality.ultra : null,
           darkTheme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
               seedColor: const Color(0xFF2196F3),
@@ -382,6 +385,25 @@ void main() {
     expect(
       tester.widget<Stack>(pinnedHeaderStack.first).children,
       hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('liquid style with glass off skips the pinned header blur', (
+    tester,
+  ) async {
+    await pumpExpanded(tester, ready: true, liquid: true, glass: false);
+    await tester.pumpAndSettle();
+
+    final headerFinder = find.byType(ListHeader);
+    await tester.drag(find.byType(ProxyCard).first, const Offset(0, -300));
+    await tester.pump();
+
+    final scrolledHeader = tester.widget<ListHeader>(headerFinder);
+    expect(scrolledHeader.floating, greaterThan(0.5));
+    expect(
+      find.descendant(of: headerFinder, matching: find.byType(BackdropFilter)),
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
   });

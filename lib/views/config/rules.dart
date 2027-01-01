@@ -118,7 +118,7 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
               ? PrismListView(
                   padding: _listPadding(context),
                   itemBuilder: (_, index) => _buildRuleItem(rules, index),
-                  itemExtent: ruleItemHeight,
+                  estimatedItemExtent: ruleItemHeight,
                   itemCount: rules.length,
                 )
               : PrismReorderableListView(
@@ -134,7 +134,7 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
                         index,
                         animation,
                       ),
-                  itemExtent: ruleItemHeight,
+                  estimatedItemExtent: ruleItemHeight,
                   itemCount: rules.length,
                   onReorderItem: (oldIndex, newIndex) => ref
                       .read(globalRulesProvider.notifier)

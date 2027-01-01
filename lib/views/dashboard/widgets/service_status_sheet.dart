@@ -181,7 +181,6 @@ class _ServiceManageItem extends StatelessWidget {
           position: position,
           child: DecorationListItem(
             minVerticalPadding: _rowBadgeInset,
-            minHeight: _rowBadgeSize + 2 * _rowBadgeInset,
             contentPadding: EdgeInsetsDirectional.only(
               start: _rowBadgeInset,
               end: context.listInsets.trailing - Switch.edgeInset,
@@ -354,7 +353,6 @@ class _ServiceRowState extends ConsumerState<_ServiceRow>
     return LayoutBuilder(
       builder: (context, constraints) => DecorationListItem(
         minVerticalPadding: _rowBadgeInset,
-        minHeight: _rowBadgeSize + 2 * _rowBadgeInset,
         contentPadding: EdgeInsetsDirectional.only(
           start: _rowBadgeInset,
           end: context.listInsets.trailing,

@@ -17,6 +17,7 @@ final class OhosFrameChannel implements SessionFrameChannel {
   int _generation = 0;
   bool _opening = false;
   bool _closed = false;
+  int _openToken = 0;
   Completer<int>? _waiter;
 
   OhosFrameChannel({
@@ -68,47 +69,50 @@ final class OhosFrameChannel implements SessionFrameChannel {
       return;
     }
     _opening = true;
-    final waiter = _waiter ??= Completer<int>();
-    unawaited(_open(waiter));
+    unawaited(_open(++_openToken));
   }
 
-  Future<void> _open(Completer<int> waiter) async {
+  Future<void> _open(int token) async {
     final int? session;
     try {
       session = await _channel.invokeMethod<int>('open');
     } catch (error) {
+      if (token != _openToken) {
+        return;
+      }
       _opening = false;
-      _waiter = null;
-      if (!waiter.isCompleted) {
-        waiter.completeError(error);
+      _failWaiter(error);
+      return;
+    }
+    if (token != _openToken || _closed) {
+      if (session != null && session != 0) {
+        unawaited(_close(session));
       }
       return;
     }
     _opening = false;
     if (session == null || session == 0) {
-      _waiter = null;
-      if (!waiter.isCompleted) {
-        waiter.completeError(StateError('The Core did not open a session'));
-      }
-      return;
-    }
-    if (_closed) {
-      unawaited(_channel.invokeMethod<void>('close'));
-      _waiter = null;
-      if (!waiter.isCompleted) {
-        waiter.completeError(StateError('Core frame channel is closed'));
-      }
+      _failWaiter(StateError('The Core did not open a session'));
       return;
     }
     _session = session;
     final generation = ++_generation;
+    final waiter = _waiter;
     _waiter = null;
-    if (!waiter.isCompleted) {
+    if (waiter != null && !waiter.isCompleted) {
       waiter.complete(generation);
     }
     commonPrint.log('Core session $session opened');
     _events.add(ChannelConnected(generation));
     _onSession?.call(session);
+  }
+
+  void _failWaiter(Object error) {
+    final waiter = _waiter;
+    _waiter = null;
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.completeError(error);
+    }
   }
 
   @override
@@ -118,15 +122,21 @@ final class OhosFrameChannel implements SessionFrameChannel {
       throw StateError('The Core session is closed');
     }
     final data = frame is Uint8List ? frame : Uint8List.fromList(frame);
-    unawaited(_send(data));
+    unawaited(_send(session, data));
   }
 
-  Future<void> _send(Uint8List frame) async {
+  Future<void> _send(int session, Uint8List frame) async {
+    if (session != _session) {
+      return;
+    }
     try {
       final sent = await _channel.invokeMethod<bool>('send', {
-        'session': _session,
+        'session': session,
         'frame': frame,
       });
+      if (session != _session) {
+        return;
+      }
       if (sent == false) {
         disconnect(
           CoreMethodException(
@@ -137,6 +147,9 @@ final class OhosFrameChannel implements SessionFrameChannel {
         );
       }
     } catch (error) {
+      if (session != _session) {
+        return;
+      }
       disconnect(
         CoreMethodException(
           code: 'transport_disconnected',
@@ -151,14 +164,15 @@ final class OhosFrameChannel implements SessionFrameChannel {
   void disconnect([Object? error]) {
     final session = _session;
     if (session == 0) {
-      final waiter = _waiter;
-      _waiter = null;
-      if (waiter != null && !waiter.isCompleted) {
-        waiter.completeError(StateError('The Core session is closed'));
+      if (_opening) {
+        _opening = false;
+        _openToken++;
       }
+      _failWaiter(StateError('The Core session is closed'));
       return;
     }
     _session = 0;
+    _openToken++;
     unawaited(_close(session));
     _events.add(ChannelDisconnected(_generation, error: error));
     _onSession?.call(0);
@@ -166,7 +180,7 @@ final class OhosFrameChannel implements SessionFrameChannel {
 
   Future<void> _close(int session) async {
     try {
-      await _channel.invokeMethod<void>('close');
+      await _channel.invokeMethod<void>('close', {'session': session});
     } catch (error) {
       commonPrint.log(
         'Unable to close Core session $session: ${compactError(error)}',
@@ -184,8 +198,14 @@ final class OhosFrameChannel implements SessionFrameChannel {
     if (_closed) {
       return Future.error(StateError('Core frame channel is closed'));
     }
-    final waiter = _waiter ??= Completer<int>();
+    final waiter = _waiter ??= _newWaiter();
     return waiter.future.timeout(timeout);
+  }
+
+  Completer<int> _newWaiter() {
+    final waiter = Completer<int>();
+    waiter.future.ignore();
+    return waiter;
   }
 
   @override

@@ -8,6 +8,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,9 +39,18 @@ class _AccessViewState extends ConsumerState<AccessView>
   void didSettleRoute() => unawaited(_loadOnArrival());
 
   Future<void> _loadOnArrival() async {
-    await whenNothingAnimates(besides: _loaded ? 0 : 1);
+    await _whenNothingAnimates(besides: _loaded ? 0 : 1);
     if (mounted) {
       await _loadFirstPackages();
+    }
+  }
+
+  Future<void> _whenNothingAnimates({required int besides}) async {
+    final scheduler = SchedulerBinding.instance;
+    final waited = Stopwatch()..start();
+    while (scheduler.transientCallbackCount > besides &&
+        waited.elapsed < const Duration(milliseconds: 500)) {
+      await scheduler.endOfFrame;
     }
   }
 
@@ -53,7 +63,15 @@ class _AccessViewState extends ConsumerState<AccessView>
 
   Future<void> _loadPackages() async {
     final action = ref.read(systemActionProvider.notifier);
+    if (action.usesPackagePicker) {
+      final state = ref.read(accessControlStateProvider);
+      await action.hydratePackages([...state.acceptList, ...state.rejectList]);
+      return;
+    }
     await action.getPackages();
+    if (!action.requiresInstalledAppsPermission) {
+      return;
+    }
     final granted = await action.isInstalledAppsPermissionGranted();
     if (!mounted || granted == _installedAppsPermissionGranted) {
       return;
@@ -61,6 +79,25 @@ class _AccessViewState extends ConsumerState<AccessView>
     setState(() {
       _installedAppsPermissionGranted = granted;
     });
+  }
+
+  Future<void> _handlePickPackages() async {
+    final action = ref.read(systemActionProvider.notifier);
+    final selected = await globalState.loadingRun<List<Package>>(
+      action.selectPackages,
+      tag: LoadingTag.access,
+    );
+    if (selected == null || selected.isEmpty || !mounted) {
+      return;
+    }
+    _update((state) {
+      final names = {
+        ...state.currentList,
+        for (final package in selected) package.packageName,
+      };
+      return state.copyWithNewList(names.toList());
+    });
+    _pinList();
   }
 
   Future<void> _handleGrantInstalledAppsPermission() async {
@@ -214,7 +251,16 @@ class _AccessViewState extends ConsumerState<AccessView>
   Future<void> _importFormClipboard() async {
     final appLocalizations = context.appLocalizations;
     await globalState.safeRun(() async {
-      final data = await Clipboard.getData('text/plain');
+      final ClipboardData? data;
+      try {
+        data = await Clipboard.getData('text/plain');
+      } catch (error) {
+        commonPrint.log(
+          'Unable to read the clipboard: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+        return;
+      }
       final text = data?.text;
       if (text == null) return;
       final list = _parsePackageNames(text);
@@ -224,6 +270,11 @@ class _AccessViewState extends ConsumerState<AccessView>
       ref
           .read(accessControlStateProvider.notifier)
           .update((state) => state.copyWithNewList(list));
+      final action = ref.read(systemActionProvider.notifier);
+      if (action.usesPackagePicker) {
+        await action.hydratePackages(list);
+      }
+      _pinList();
     });
   }
 
@@ -302,11 +353,12 @@ class _AccessViewState extends ConsumerState<AccessView>
         glyph: AppGlyphs.moreCircle,
         label: appLocalizations.action,
         subItems: [
-          PopupMenuItem(
-            glyph: AppGlyphs.sparkle,
-            label: appLocalizations.intelligentSelected,
-            onPressed: _intelligentSelected,
-          ),
+          if (ref.read(systemActionProvider.notifier).supportsChinaPackageNames)
+            PopupMenuItem(
+              glyph: AppGlyphs.sparkle,
+              label: appLocalizations.intelligentSelected,
+              onPressed: _intelligentSelected,
+            ),
           PopupMenuItem(
             glyph: AppGlyphs.copy,
             label: appLocalizations.clipboardExport,
@@ -327,19 +379,45 @@ class _AccessViewState extends ConsumerState<AccessView>
     required Map<String, int> indices,
     required bool isSearching,
   }) {
+    final appLocalizations = context.appLocalizations;
+    final action = ref.read(systemActionProvider.notifier);
+    final picker = action.usesPackagePicker;
+    final mode = ref.watch(accessControlStateProvider.select((s) => s.mode));
     return NullStatusSwitcher(
       isLoading: !_loaded,
       isEmpty: packages.isEmpty,
       isSearching: isSearching,
       nullStatus: NullStatus(
-        label: context.appLocalizations.noData,
+        label: appLocalizations.noData,
+        description: picker
+            ? mode == AccessControlMode.acceptSelected
+                  ? appLocalizations.accessControlAllowDesc
+                  : appLocalizations.accessControlNotAllowDesc
+            : null,
         illustration: NullStatusIllustration.apps,
+        action: picker && !isSearching
+            ? TonalButton(
+                size: TonalButtonSize.bar,
+                glyph: AppGlyphs.addCircle,
+                label: appLocalizations.pickApps,
+                onPressed: _handlePickPackages,
+              )
+            : null,
       ),
       child: _PackageList(
         packages: packages,
         indices: indices,
         onSelected: _handleSelected,
       ),
+    );
+  }
+
+  IconButtonData _buildPickPackagesAction() {
+    final appLocalizations = context.appLocalizations;
+    return IconButtonData(
+      glyph: AppGlyphs.addCircle,
+      tooltip: appLocalizations.pickApps,
+      onPressed: _handlePickPackages,
     );
   }
 
@@ -385,8 +463,14 @@ class _AccessViewState extends ConsumerState<AccessView>
         viewPackages[i].packageName: i,
     };
     final viewPackageNames = indices.keys;
+    final action = ref.read(systemActionProvider.notifier);
+    final pickerAction = accessControl.enable && action.usesPackagePicker
+        ? _buildPickPackagesAction()
+        : null;
     final needsInstalledAppsPermission =
-        packages.isEmpty && !_installedAppsPermissionGranted;
+        action.requiresInstalledAppsPermission &&
+        packages.isEmpty &&
+        !_installedAppsPermissionGranted;
     // Only a choice of the user's changes the bar: a list still loading or
     // filtered empty disables select all instead of taking it away.
     final selectAllAction =
@@ -420,7 +504,7 @@ class _AccessViewState extends ConsumerState<AccessView>
       child: Scaffold(
         isLoading: isLoading,
         searchState: AppBarSearchState(onSearch: _onSearch),
-        searchActions: [?selectAllAction],
+        searchActions: [?pickerAction, ?selectAllAction],
         searchInBar: true,
         title: context.appLocalizations.appAccessControl,
         confirmationAction: hasChanges
@@ -430,7 +514,7 @@ class _AccessViewState extends ConsumerState<AccessView>
                 tooltip: context.appLocalizations.save,
               )
             : null,
-        iconActions: [?selectAllAction],
+        iconActions: [?pickerAction, ?selectAllAction],
         menuItems: _buildMenuItems(context, accessControl),
         body: needsInstalledAppsPermission
             ? _buildInstalledAppsPermissionStatus()

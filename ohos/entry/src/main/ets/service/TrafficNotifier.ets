@@ -1,4 +1,4 @@
-import { BusinessError, commonEventManager, power } from '@kit.BasicServicesKit';
+import { power } from '@kit.BasicServicesKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { wantAgent, WantAgent } from '@kit.AbilityKit';
 import { WatchHandle } from '../core/CoreClient';
@@ -41,8 +41,6 @@ export class TrafficNotifier {
   private fallbackTimer: number = -1;
   private throttleTimer: number = -1;
   private retryTimer: number = -1;
-  private screenSubscriber: commonEventManager.CommonEventSubscriber | null = null;
-  private screenGeneration: number = 0;
   private screenOff: boolean = false;
   private generation: number = 0;
   private tail: Promise<void> = Promise.resolve();
@@ -53,9 +51,17 @@ export class TrafficNotifier {
     this.core = core;
   }
 
-  start(onlyProxy: boolean, showStopAction: boolean = true, stopText: string = ''): void {
+  start(
+    onlyProxy: boolean,
+    showStopAction: boolean = true,
+    stopText: string = '',
+    screenOff: boolean | null = null,
+  ): void {
     const resolvedStop = stopText.trim().length > 0 ? stopText.trim() : '断开';
     if (this.active) {
+      if (screenOff !== null) {
+        this.setScreenOff(screenOff);
+      }
       this.update(onlyProxy, showStopAction, resolvedStop);
       return;
     }
@@ -66,11 +72,7 @@ export class TrafficNotifier {
     this.stopText = resolvedStop;
     this.up = 0;
     this.down = 0;
-    try {
-      this.screenOff = !power.isActive();
-    } catch (_error) {
-      this.screenOff = false;
-    }
+    this.screenOff = this.initialScreenOff(screenOff);
     this.lastTitle = '';
     this.lastText = '';
     this.lastActionKey = '';
@@ -83,7 +85,6 @@ export class TrafficNotifier {
         this.publishNow(TRAFFIC_NOTIFICATION_TITLE, trafficNotificationText(this.up, this.down));
       }
     }, INITIAL_PUBLISH_FALLBACK_MILLIS);
-    this.subscribeScreen();
   }
 
   update(onlyProxy: boolean, showStopAction: boolean = this.showStopAction, stopText: string = this.stopText): void {
@@ -108,6 +109,27 @@ export class TrafficNotifier {
     }
   }
 
+  setScreenOff(screenOff: boolean): void {
+    if (!this.active) {
+      this.screenOff = screenOff;
+      return;
+    }
+    if (screenOff) {
+      if (!this.screenOff) {
+        this.screenOff = true;
+        this.clearFallback();
+        this.clearThrottle();
+        this.stopWatch();
+      }
+      return;
+    }
+    if (!this.screenOff && this.watch !== null) {
+      return;
+    }
+    this.screenOff = false;
+    this.startWatch();
+  }
+
   republish(): void {
     if (!this.active) {
       return;
@@ -128,7 +150,6 @@ export class TrafficNotifier {
     this.clearThrottle();
     this.stopWatch();
     this.clearReconnect();
-    this.unsubscribeScreen();
     this.screenOff = false;
     this.lastTitle = '';
     this.lastText = '';
@@ -304,6 +325,17 @@ export class TrafficNotifier {
     logWarn(`traffic notification: ${message}`);
   }
 
+  private initialScreenOff(screenOff: boolean | null): boolean {
+    if (screenOff !== null) {
+      return screenOff;
+    }
+    try {
+      return !power.isActive();
+    } catch (_error) {
+      return false;
+    }
+  }
+
   private startWatch(): void {
     if (!this.active || this.screenOff || this.watch !== null) {
       return;
@@ -374,82 +406,5 @@ export class TrafficNotifier {
         this.startWatch();
       }
     }, RECONNECT_DELAY_MILLIS);
-  }
-
-  private subscribeScreen(): void {
-    if (this.screenSubscriber !== null) {
-      return;
-    }
-    const generation = ++this.screenGeneration;
-    const info: commonEventManager.CommonEventSubscribeInfo = {
-      events: [
-        commonEventManager.Support.COMMON_EVENT_SCREEN_OFF,
-        commonEventManager.Support.COMMON_EVENT_SCREEN_ON,
-        commonEventManager.Support.COMMON_EVENT_SCREEN_UNLOCKED,
-      ],
-    };
-    commonEventManager.createSubscriber(info).then((subscriber: commonEventManager.CommonEventSubscriber): void => {
-      if (!this.active || generation !== this.screenGeneration) {
-        return;
-      }
-      try {
-        commonEventManager.subscribe(subscriber, (error: BusinessError, data: commonEventManager.CommonEventData): void => {
-          if (error !== undefined && error !== null) {
-            return;
-          }
-          if (data !== undefined && data !== null) {
-            this.handleScreenEvent(data.event);
-          }
-        });
-        this.screenSubscriber = subscriber;
-      } catch (error) {
-        this.reportScreenFailure(`subscribe failed: ${errorMessage(error as Error)}`);
-      }
-    }).catch((error: Error): void => {
-      this.reportScreenFailure(`createSubscriber failed: ${errorMessage(error)}`);
-    });
-  }
-
-  private unsubscribeScreen(): void {
-    this.screenGeneration++;
-    const subscriber = this.screenSubscriber;
-    this.screenSubscriber = null;
-    if (subscriber !== null) {
-      try {
-        commonEventManager.unsubscribe(subscriber);
-      } catch (error) {
-        logWarn(`screen event unsubscribe failed: ${errorMessage(error as Error)}`);
-      }
-    }
-  }
-
-  private reportScreenFailure(message: string): void {
-    logWarn(`screen events: ${message}`);
-    this.screenOff = false;
-  }
-
-  private handleScreenEvent(event: string): void {
-    if (!this.active) {
-      return;
-    }
-    if (event === commonEventManager.Support.COMMON_EVENT_SCREEN_OFF) {
-      if (!this.screenOff) {
-        this.screenOff = true;
-        this.clearFallback();
-        this.clearThrottle();
-        this.stopWatch();
-      }
-      return;
-    }
-    if (
-      event === commonEventManager.Support.COMMON_EVENT_SCREEN_ON ||
-      event === commonEventManager.Support.COMMON_EVENT_SCREEN_UNLOCKED
-    ) {
-      if (!this.screenOff && this.watch !== null) {
-        return;
-      }
-      this.screenOff = false;
-      this.startWatch();
-    }
   }
 }

@@ -444,7 +444,7 @@ class ScaffoldState extends State<Scaffold>
               ),
             ),
           ),
-      ], edge: AppBarActionEdge.container);
+      ]);
     }
     final lead = hasSearch && !form.hasDockedSearch
         ? IconButtonData(
@@ -532,7 +532,7 @@ class ScaffoldState extends State<Scaffold>
     return genActions([
       for (final action in widget.statusActions) ElasticPress(child: action),
       ...actions,
-    ], edge: AppBarActionEdge.container);
+    ]);
   }
 
   Widget _buildBarSearch({required bool fills}) {
@@ -622,10 +622,7 @@ class ScaffoldState extends State<Scaffold>
         isMobileView &&
         ModalRoute.of(context)?.impliesAppBarDismissal == true;
     final compactTitle = isCompact || pushed;
-    final titleEndInset = appBarActionInset(
-      context,
-      isCompactBar(context, isMobileView),
-    );
+    final titleEndInset = appBarActionInset(context, isCompactBar(context));
     // Under a sheet the bar drops its actions, so none reads as the sheet's.
     final uncovered = ReverseAnimation(sheetCoverOf(context));
     return ScaffoldBar(
@@ -722,7 +719,7 @@ class ScaffoldState extends State<Scaffold>
       searchInBar: widget.searchInBar,
       hasConfirmationAction: widget.confirmationAction != null,
     );
-    _searchFillsBar = isCompactBar(context, ViewScope.isMobileOf(context));
+    _searchFillsBar = isCompactBar(context);
     _searchDocked = form.hasDockedSearch;
     final keywords = widget.keywords;
     final header = widget.header;

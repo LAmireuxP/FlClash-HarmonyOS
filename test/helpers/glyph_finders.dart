@@ -1,5 +1,4 @@
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -17,7 +16,6 @@ void expectVariedGlyphSections(
   List<int> lengths, {
   Set<Glyph> hidden = const {},
 }) {
-  const style = ListLeadingStyle(toneOf: glyphToneOf, child: SizedBox.shrink());
   final sections = <List<GlyphTone>>[];
   for (final element in find.byType(ListRow).evaluate()) {
     final row = element.widget as ListRow;
@@ -28,7 +26,19 @@ void expectVariedGlyphSections(
         position == ItemPosition.startAndEnd) {
       sections.add([]);
     }
-    if (style.apply(row.leading) case GlyphBadge(
+    final leading = row.leading;
+    final resolved =
+        leading is GlyphIcon &&
+            leading.color == null &&
+            leading.fill == null &&
+            leading.size == null
+        ? GlyphBadge(glyph: leading.glyph, tone: glyphToneOf(leading.glyph))
+        : ListLeadingStyle.apply(
+            element,
+            leading,
+            useItemIcon: row.useItemIcon,
+          );
+    if (resolved case GlyphBadge(
       :final glyph,
       :final tone,
     ) when position != null && !hidden.contains(glyph)) {

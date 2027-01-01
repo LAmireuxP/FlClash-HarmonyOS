@@ -19,7 +19,6 @@ part 'list_header.dart';
 
 const _headerInset = 10.0;
 const _headerButtonInset = 4.0;
-const _liftDistance = 16.0;
 const _lastRowGrowth = _headerInset - proxyGridSpacing;
 
 class ProxiesListView extends ConsumerWidget {
@@ -408,7 +407,6 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     Widget buildHeader({double floating = 0, double lift = 0}) => SizedBox(
       height: listHeaderHeight,
       child: ListHeader(
-        enterAnimated: false,
         floating: floating,
         lift: lift,
         onScrollToSelected: widget.onScrollToSelected,
@@ -429,8 +427,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     Widget Function({double floating, double lift}) buildHeader,
     Widget? rows,
   ) {
-    double fraction(double distance) =>
-        (distance / _liftDistance).clamp(0.0, 1.0);
+    double fraction(double distance) => pinnedHeaderLift(distance);
     Widget withHeader(Widget child) => SliverPadding(
       padding: EdgeInsets.only(bottom: widget.gap),
       sliver: SliverMainAxisGroup(
@@ -510,8 +507,6 @@ class ListHeader extends ConsumerWidget {
   /// Whether the rows have settled under the header, squaring its bottom.
   final bool unfolded;
 
-  final bool enterAnimated;
-
   /// How far the group's own rows have scrolled under the pinned header, as a
   /// fraction of the distance that rounds its bottom corners.
   final double floating;
@@ -523,7 +518,6 @@ class ListHeader extends ConsumerWidget {
 
   const ListHeader({
     super.key,
-    this.enterAnimated = true,
     this.floating = 0,
     this.lift = 0,
     required this.group,
@@ -549,11 +543,10 @@ class ListHeader extends ConsumerWidget {
       top: radius,
       bottom: unfolded ? radius * floating : radius,
     );
-    final shadows = lift == 0 ? null : _floatingShadows(colorScheme, lift);
+    final shadows = lift == 0 ? null : pinnedHeaderShadows(colorScheme, lift);
     final liquid = context.isLiquid;
     final card = Card(
       enterActionsOnRight: true,
-      enterAnimated: enterAnimated,
       radius: radius - _headerButtonInset,
       fill: const Color(0x00000000),
       child: Padding(
@@ -620,20 +613,4 @@ class ListHeader extends ConsumerWidget {
       child: inner,
     );
   }
-}
-
-List<BoxShadow> _floatingShadows(ColorScheme colorScheme, double lift) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
-  return [
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.08 * strength * lift),
-      blurRadius: 16,
-      offset: const Offset(0, 4),
-    ),
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.04 * strength * lift),
-      blurRadius: 3,
-      offset: const Offset(0, 1),
-    ),
-  ];
 }

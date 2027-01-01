@@ -1,5 +1,52 @@
 part of 'memory_info.dart';
 
+class _ChartMotion extends ChangeNotifier {
+  _ChartMotion(TickerProvider vsync) {
+    _ticker = vsync.createTicker(_tick);
+  }
+
+  late final Ticker _ticker;
+  bool _enabled = false;
+  Duration _duration = Duration.zero;
+  Duration _elapsed = Duration.zero;
+  Duration _origin = Duration.zero;
+
+  Duration get elapsed => _elapsed;
+  bool get settled => _elapsed == _duration;
+
+  void update(BuildContext context) {
+    _enabled =
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_enabled && !settled) start(Duration.zero);
+  }
+
+  void start(Duration duration) {
+    _origin = _ticker.isActive ? _origin + _elapsed : Duration.zero;
+    _duration = duration;
+    _elapsed = _enabled ? Duration.zero : duration;
+    if (settled) {
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
+    notifyListeners();
+  }
+
+  void _tick(Duration now) {
+    final elapsed = now - _origin;
+    _elapsed = elapsed < _duration ? elapsed : _duration;
+    if (settled) _ticker.stop();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}
+
 const _auxPointId = 0;
 const _sampleDuration = Duration(milliseconds: 400);
 const _yExpandDuration = Duration(milliseconds: 240);
@@ -52,7 +99,7 @@ const _emptyFrame = (points: <_PlotPoint>[], opacity: 0.0, low: 0.0, high: 0.0);
 class _TrendAnimator {
   _TrendAnimator(this.motion);
 
-  final ChartMotion motion;
+  final _ChartMotion motion;
   _TrendFrame _from = _emptyFrame;
   _TrendFrame _target = _emptyFrame;
   List<_PlotPoint> _survivors = const [];
@@ -201,7 +248,7 @@ class _MemoryGraph extends ConsumerStatefulWidget {
 
 class _MemoryGraphState extends ConsumerState<_MemoryGraph>
     with SingleTickerProviderStateMixin {
-  late final chartMotion = ChartMotion(this);
+  late final chartMotion = _ChartMotion(this);
   late final _animator = _TrendAnimator(chartMotion);
 
   @override

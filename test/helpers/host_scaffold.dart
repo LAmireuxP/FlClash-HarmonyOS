@@ -46,16 +46,18 @@ class TestRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PressRegion(
-      onTap: onTap,
-      child: ListRow(
-        leading: leading,
-        title: title,
-        subtitle: subtitle,
-        trailing: trailing,
-        padding: contentPadding,
-        minHeight: minTileHeight,
-        minVerticalPadding: minVerticalPadding,
+    return SizedBox(
+      height: minTileHeight,
+      child: PressRegion(
+        onTap: onTap,
+        child: ListRow(
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: trailing,
+          padding: contentPadding,
+          minVerticalPadding: minVerticalPadding,
+        ),
       ),
     );
   }

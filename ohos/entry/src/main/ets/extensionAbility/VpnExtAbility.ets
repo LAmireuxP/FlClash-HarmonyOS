@@ -152,12 +152,11 @@ export default class VpnExtAbility extends VpnExtensionAbility {
     if (callback === undefined) {
       return;
     }
-    const copy = new Uint8Array(bytes);
     this.sendTail = this.sendTail.then((): Promise<void> => {
       if (this.callback !== callback) {
         return Promise.resolve();
       }
-      return this.sender.sendBytes(callback, CallbackCode.FRAME, copy, null)
+      return this.sender.sendBytes(callback, CallbackCode.FRAME, bytes, null)
         .then((): void => {})
         .catch((error: Error): void => {
           logWarn(`callback frame failed: ${errorMessage(error)}`);
@@ -299,7 +298,7 @@ export default class VpnExtAbility extends VpnExtensionAbility {
         return sessions;
       }
       case 'frameClose':
-        machine.closeFrameSession();
+        machine.closeFrameSession(this.numberArg(args, 'session'));
         return null;
       case 'setUsageRecording':
         machine.setUsageRecording(this.boolArg(args, 'on'));

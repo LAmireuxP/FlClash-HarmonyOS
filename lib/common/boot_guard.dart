@@ -21,7 +21,7 @@ class BootGuard {
     Future<void> Function(BootRecord record)? writeRecord,
     required Future<AppExitInfo?> Function() readExitInfo,
     int Function()? now,
-  }) : _supported = supported ?? system.isAndroid,
+  }) : _supported = supported ?? system.isMobile,
        _readRecord = readRecord ?? preferences.getBootRecord,
        _writeRecord = writeRecord ?? preferences.saveBootRecord,
        _readExitInfo = readExitInfo,

@@ -34,6 +34,8 @@ class App extends AppIconSource implements OhosPort {
   Function()? onExit;
   Function()? onPackagesChanged;
   FutureOr<void> Function(String action)? onShortcutAction;
+
+  /// The native window and fold states; layout already follows the window size.
   void Function(int windowStatus, int foldStatus)? onWindowLayoutChanged;
   final floatingKeyboard = ValueNotifier(false);
   late final _networkChanges = StreamController<NetworkState>.broadcast(
@@ -117,6 +119,16 @@ class App extends AppIconSource implements OhosPort {
   Future<List<Package>> getPackages() async {
     final packagesString = await methodChannel.invokeMethod<String>(
       'getPackages',
+    );
+    if (packagesString == null || packagesString.isEmpty) {
+      return const [];
+    }
+    return Isolate.run(() => _parsePackages(packagesString));
+  }
+
+  Future<List<Package>> selectPackages() async {
+    final packagesString = await methodChannel.invokeMethod<String>(
+      'selectPackages',
     );
     if (packagesString == null || packagesString.isEmpty) {
       return const [];

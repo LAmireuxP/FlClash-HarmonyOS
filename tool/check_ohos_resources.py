@@ -7,7 +7,7 @@ A string.json value such as "$string:app_name" becomes a numeric resource id
 that single-layer parsers show as "$string:50331648", so no string value may
 nest a reference and the compiled table must hold no "$string:" value.
 The bundled Mozilla CA root store must also be non-empty, and the HAP must not
-reintroduce a blocked VPN/background permission.
+reintroduce a blocked VPN/background, camera, or clipboard permission.
 """
 
 import io
@@ -26,6 +26,20 @@ BLOCKED_PERMISSIONS = {
     "ohos.permission.MANAGE_VPN",
     "ohos.permission.KEEP_BACKGROUND_RUNNING",
     "ohos.permission.KEEP_BACKGROUND_RUNNING_ON_BACKGROUND",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM",
+    "ohos.permission.TASK_KEEPING",
+    "ohos.permission.CAMERA",
+    "ohos.permission.READ_PASTEBOARD",
+    "ohos.permission.READ_MEDIA",
+    "ohos.permission.WRITE_MEDIA",
+}
+ALLOWED_PERMISSIONS = {
+    "ohos.permission.INTERNET",
+    "ohos.permission.GET_WIFI_INFO",
+    "ohos.permission.GET_NETWORK_INFO",
+    "ohos.permission.ACCESS_CERT_MANAGER",
+    "ohos.permission.VIBRATE",
+    "ohos.permission.USE_FRAUD_APP_PICKER",
 }
 
 
@@ -87,6 +101,30 @@ def check_source() -> int:
                         )
                         return 1
     print(f"source resources: {checked} values, none empty, no nested $string: references")
+    return 0
+
+
+def check_source_permissions() -> int:
+    path = ROOT / "ohos/entry/src/main/module.json5"
+    text = path.read_text(encoding="utf-8")
+    match = re.search(r'"requestPermissions"\s*:\s*\[(.*?)\n\s*\]', text, re.DOTALL)
+    if match is None:
+        print("module.json5 has no requestPermissions block", file=sys.stderr)
+        return 1
+    names = re.findall(r'"name"\s*:\s*"([^"]+)"', match.group(1))
+    for name in names:
+        if name in BLOCKED_PERMISSIONS:
+            print(f"module.json5 requests blocked permission {name}", file=sys.stderr)
+            return 1
+    unexpected = [name for name in names if name not in ALLOWED_PERMISSIONS]
+    if unexpected:
+        print(f"module.json5 requests unexpected permissions: {unexpected}", file=sys.stderr)
+        return 1
+    missing = sorted(ALLOWED_PERMISSIONS.difference(names))
+    if missing:
+        print(f"module.json5 is missing permissions: {missing}", file=sys.stderr)
+        return 1
+    print(f"source permissions: {len(names)} allowed, none blocked")
     return 0
 
 
@@ -273,6 +311,8 @@ def main() -> int:
     if check_versions() != 0:
         return 1
     if check_source() != 0:
+        return 1
+    if check_source_permissions() != 0:
         return 1
     if check_source_ca() != 0:
         return 1

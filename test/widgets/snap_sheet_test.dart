@@ -154,7 +154,6 @@ void main() {
 
     await close(tester);
   });
-
   testWidgets('a sheet under a status bar clips at its own top', (
     tester,
   ) async {
@@ -176,7 +175,6 @@ void main() {
     );
     await close(tester);
   });
-
   testWidgets('a floating sheet follows the finger one to one', (tester) async {
     await openSheet(tester);
     final collapsed = sheetTop(tester);
@@ -195,7 +193,6 @@ void main() {
     await gesture.up();
     await close(tester);
   });
-
   testWidgets('a drag on a collapsed sheet expands it and leaves the content '
       'where it was', (tester) async {
     await openSheet(tester);
@@ -217,7 +214,6 @@ void main() {
 
     await close(tester);
   });
-
   testWidgets('a collapsed sheet hides its scrollbar and takes a drag where '
       'the thumb would be, and an open one scrubs only its content', (
     tester,
@@ -281,7 +277,6 @@ void main() {
 
     await close(tester);
   });
-
   testWidgets('a list with a controller of its own drags a collapsed sheet '
       'open and hides its scrollbar till then', (tester) async {
     await openSheet(tester, builder: (_, _) => const _OwnControllerList());
@@ -642,7 +637,10 @@ void main() {
       await gesture.moveBy(const Offset(0, 10));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(sheetTop(tester), closeTo(expanded + 100, 1));
+    final wound = sheetTop(tester);
+    await gesture.moveBy(const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(sheetTop(tester), greaterThan(wound + 1));
 
     await gesture.up();
     await close(tester);
@@ -949,6 +947,7 @@ void main() {
     final plain = seededColorScheme(
       seedColor: const Color(defaultPrimaryColor),
       brightness: Brightness.dark,
+      style: ColorStyle.vivid,
     );
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

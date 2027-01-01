@@ -508,7 +508,7 @@ class _TableState<T> extends ConsumerState<_Table<T>>
                 overflow: TextOverflow.ellipsis,
                 child: TableCells(
                   columns: layouts,
-                  widths: widths,
+                  widths: AlwaysStoppedAnimation(widths),
                   height: rowHeight,
                   inset: _cellInset,
                   cells: [
@@ -561,14 +561,14 @@ class _TableState<T> extends ConsumerState<_Table<T>>
         .copyWith(color: context.colorScheme.onSurfaceVariant);
     return TableColumnResizer(
       columns: layouts,
-      widths: widths,
+      widths: AlwaysStoppedAnimation(widths),
       onResize: (boundary, delta) =>
           resizeColumn(layouts, widths, boundary, delta),
       onResizeEnd: saveColumnWidths,
       onReset: resetColumnWidths,
       child: TableCells(
         columns: layouts,
-        widths: widths,
+        widths: AlwaysStoppedAnimation(widths),
         height: h,
         inset: 0,
         cells: [

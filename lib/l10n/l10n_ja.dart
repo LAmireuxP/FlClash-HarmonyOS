@@ -2935,6 +2935,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'アプリ一覧の権限が拒否されたため、インストール済みアプリを取得できません。システム設定から手動で許可してください。';
 
   @override
+  String get pickApps => 'アプリを選択';
+
+  @override
   String get outboundIp => 'アウトバウンド IP';
 
   @override
@@ -4127,7 +4130,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mitmTrustNotInstalled => '未インストール';
 
   @override
-  String get mitmTrustManual => '手動で追加済み';
+  String get mitmTrustManual => '手動で確認が必要';
 
   @override
   String get mitmCertificateOhosTip =>

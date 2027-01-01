@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/core/api/channels/ffi_channel.dart';
+import 'package:fl_clash/core/api/channels/ohos_channel.dart';
 import 'package:fl_clash/core/api/errors.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/core/desktop/model.dart';
@@ -310,6 +311,41 @@ void main() {
       expect(refusing.calls, ['init']);
       expect(refusing.frames.generation, isNull);
       await refusing.frames.close();
+    });
+
+    test('an Ohos open failure leaves the lib ready to retry', () async {
+      const framesChannel = MethodChannel('test/fl_clash/core_lib_ohos');
+      var fail = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(framesChannel, (call) async {
+            if (call.method != 'open') {
+              return null;
+            }
+            if (fail) {
+              throw PlatformException(code: 'open_failed');
+            }
+            return 5;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(framesChannel, null),
+      );
+      final frames = OhosFrameChannel(channel: framesChannel);
+      final ohosService = _FakeService(frames: frames);
+      lib = CoreLib.scoped(ohosService, api: api);
+
+      await expectLater(lib.start(), throwsA(isA<PlatformException>()));
+      expect(frames.generation, isNull);
+      expect(ohosService.calls, ['init']);
+
+      fail = false;
+      final retry = await lib.start();
+
+      expect(retry.outcome, CoreLifecycleOutcome.applied);
+      expect(frames.generation, isNotNull);
+      expect(ohosService.calls, ['init', 'init', 'syncState']);
+      await lib.close();
+      await frames.close();
     });
   });
 

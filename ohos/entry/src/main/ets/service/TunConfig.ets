@@ -23,16 +23,17 @@ export class Cidr {
   }
 }
 
-const DEFAULT_TUN_MTU = 9000;
+const DEFAULT_TUN_MTU = 1400;
 const MIN_TUN_MTU = 1280;
-const MAX_TUN_MTU = 65535;
+const MAX_TUN_MTU = 1500;
+const LEGACY_TUN_MTU = 9000;
 const DEFAULT_INET4_ADDRESS = '198.18.0.1/30';
 const DEFAULT_INET4_DNS = '198.18.0.2';
 const DEFAULT_INET6_ADDRESS = 'fdfe:dcba:9876::1/126';
 const DEFAULT_INET6_DNS = 'fdfe:dcba:9876::2';
 
 export function tunMtuOf(options: VpnOptions): number {
-  if (options.mtu <= 0) {
+  if (options.mtu <= 0 || options.mtu === LEGACY_TUN_MTU) {
     return DEFAULT_TUN_MTU;
   }
   return Math.min(MAX_TUN_MTU, Math.max(MIN_TUN_MTU, options.mtu));

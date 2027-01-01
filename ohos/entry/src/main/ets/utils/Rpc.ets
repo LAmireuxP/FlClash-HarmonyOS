@@ -4,6 +4,9 @@ import { util } from '@kit.ArkTS';
 const CHUNK_SIZE = 65536;
 const MAX_PENDING_SESSIONS = 64;
 const SESSION_TIMEOUT_MS = 60_000;
+const ENCODER: util.TextEncoder = util.TextEncoder.create();
+const DECODER: util.TextDecoder = util.TextDecoder.create();
+const DECODE_OPTIONS: util.DecodeToStringOptions = { stream: false };
 
 class PartialSession {
   parts: Uint8Array[];
@@ -16,11 +19,11 @@ class PartialSession {
 }
 
 export function bytesOf(text: string): Uint8Array {
-  return util.TextEncoder.create().encodeInto(text);
+  return ENCODER.encodeInto(text);
 }
 
 export function textOf(bytes: Uint8Array): string {
-  return util.TextDecoder.create().decodeToString(bytes);
+  return DECODER.decodeToString(bytes, DECODE_OPTIONS);
 }
 
 export class ChunkedSender {
@@ -49,9 +52,13 @@ export class ChunkedSender {
       send.writeBoolean(isLast);
       send.writeInt(chunk.length);
       if (chunk.length > 0) {
-        const copy = new Uint8Array(chunk.length);
-        copy.set(chunk);
-        send.writeArrayBuffer(copy.buffer, rpc.TypeCode.UINT8_ARRAY);
+        let payload = chunk.buffer as ArrayBuffer;
+        if (chunk.byteOffset !== 0 || chunk.byteLength !== chunk.buffer.byteLength) {
+          const copy = new Uint8Array(chunk.length);
+          copy.set(chunk);
+          payload = copy.buffer as ArrayBuffer;
+        }
+        send.writeArrayBuffer(payload, rpc.TypeCode.UINT8_ARRAY);
       }
       if (isLast && writeExtra !== null) {
         writeExtra(send);

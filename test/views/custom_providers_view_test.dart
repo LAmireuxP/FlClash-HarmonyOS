@@ -408,12 +408,7 @@ void main() {
     await tester.tap(find.text(l.addFilters));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(
-        of: picker,
-        matching: find.textContaining(
-          RegExp('^${RegExp.escape(l.filters)} \\d+\$'),
-        ),
-      ),
+      find.descendant(of: picker, matching: find.text(l.filters)),
     );
     await tester.pumpAndSettle();
     await tester.tap(

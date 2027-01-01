@@ -63,6 +63,98 @@ index d81f8dc..5235d45 100644
  jaq-core = { version = "3.1", default-features = false, features = ["std"] }
  jaq-std = { version = "3.0", default-features = false, features = ["std", "format", "log", "math", "regex", "time"] }
  jaq-json = { version = "2.0", default-features = false, features = ["std", "sync"] }
+diff --git a/crates/dylib/src/lib.rs b/crates/dylib/src/lib.rs
+index ebcd7a2..094d992 100644
+--- a/crates/dylib/src/lib.rs
++++ b/crates/dylib/src/lib.rs
+@@ -13,7 +13,9 @@
+ 
+ use std::ffi::CStr;
+ use std::fs;
+-use std::io::{self, Write as _};
++use std::io;
++#[cfg(any(not(target_env = "ohos"), test))]
++use std::io::Write as _;
+ use std::ops::Deref;
+ use std::path::Path;
+ 
+@@ -90,6 +92,13 @@ pub unsafe fn open(
+     pinned: Option<&'static str>,
+     elevated: bool,
+ ) -> Result<Opened, Error> {
++    #[cfg(target_env = "ohos")]
++    if !bundle_library(path, spec.file_name) {
++        return Ok(Opened::Missing(format!(
++            "{}: not an OHOS bundle library",
++            path.display()
++        )));
++    }
+     let Some(pinned) = pinned else {
+         // SAFETY: the caller vouches for `path`.
+         return Ok(match unsafe { libloading::Library::new(path) } {
+@@ -102,6 +111,14 @@ pub unsafe fn open(
+         Err(err) => return Ok(Opened::Missing(format!("{}: {err}", path.display()))),
+     };
+     check(path, &bytes, pinned, elevated)?;
++    #[cfg(target_env = "ohos")]
++    {
++        // SAFETY: OHOS protects the installed bundle from app writes and rejects /proc/self/fd.
++        let lib = unsafe { libloading::Library::new(path) }
++            .map_err(|err| Error::Stage(format!("{}: {err}", path.display())))?;
++        Ok(Opened::Loaded(lib.into()))
++    }
++    #[cfg(not(target_env = "ohos"))]
+     load(spec, &bytes)
+         .map(Opened::Loaded)
+         .map_err(|err| Error::Stage(err.to_string()))
+@@ -142,7 +159,21 @@ fn check(path: &Path, bytes: &[u8], pinned: &'static str, elevated: bool) -> Res
+     })
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_env = "ohos", test))]
++fn bundle_library(path: &Path, file_name: &str) -> bool {
++    use std::path::Component::Normal;
++
++    let Ok(relative) = path.strip_prefix("/data/storage/el1/bundle/libs") else {
++        return false;
++    };
++    let mut parts = relative.components();
++    matches!(
++        (parts.next(), parts.next(), parts.next()),
++        (Some(Normal(_)), Some(Normal(file)), None) if file == file_name
++    )
++}
++
++#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+ fn load(spec: &Spec, bytes: &[u8]) -> io::Result<Library> {
+     use std::os::fd::{AsRawFd, FromRawFd};
+     // SAFETY: a valid NUL-terminated name and flags; the result is checked below.
+@@ -391,6 +422,24 @@ mod tests {
+         memfd_name: c"concord-sample",
+     };
+ 
++    #[test]
++    fn only_a_bundle_library_at_the_bundle_library_depth_is_accepted() {
++        let good = Path::new("/data/storage/el1/bundle/libs/arm64-v8a/libconcord_tsnet.so");
++        assert!(bundle_library(good, "libconcord_tsnet.so"));
++        for path in [
++            "/data/storage/el1/bundle/libs/arm64-v8a/other.so",
++            "/data/storage/el1/bundle/libs/arm64-v8a/sub/libconcord_tsnet.so",
++            "/data/storage/el1/bundle/libs/libconcord_tsnet.so",
++            "/data/storage/el1/bundle/files/libconcord_tsnet.so",
++            "/tmp/libconcord_tsnet.so",
++        ] {
++            assert!(
++                !bundle_library(Path::new(path), "libconcord_tsnet.so"),
++                "{path}"
++            );
++        }
++    }
++
+     #[test]
+     fn what_the_build_script_leaves_empty_is_no_pin() {
+         assert_eq!(pin(Some("")), None);
 diff --git a/crates/mitm/src/quickjs/run.rs b/crates/mitm/src/quickjs/run.rs
 index b6e8695..d0e3951 100644
 --- a/crates/mitm/src/quickjs/run.rs
@@ -103,6 +195,217 @@ index b6e8695..d0e3951 100644
              }
          }
          if setup.cancel.load(Ordering::Relaxed) {
+diff --git a/crates/platform/src/clock.rs b/crates/platform/src/clock.rs
+index aeb1531..cec2804 100644
+--- a/crates/platform/src/clock.rs
++++ b/crates/platform/src/clock.rs
+@@ -49,7 +49,7 @@ pub fn local_utc_offset(_unix: i64) -> i32 {
+ }
+ 
+ /// Android's app seccomp policy kills the process on `settimeofday` rather than failing it.
+-#[cfg(all(unix, not(target_os = "android")))]
++#[cfg(all(unix, not(any(target_os = "android", target_env = "ohos"))))]
+ pub fn set_system_time(time: std::time::SystemTime) -> std::io::Result<()> {
+     let since = time
+         .duration_since(std::time::UNIX_EPOCH)
+@@ -97,7 +97,10 @@ pub fn set_system_time(time: std::time::SystemTime) -> std::io::Result<()> {
+     Ok(())
+ }
+ 
+-#[cfg(not(any(all(unix, not(target_os = "android")), windows)))]
++#[cfg(not(any(
++    all(unix, not(any(target_os = "android", target_env = "ohos"))),
++    windows
++)))]
+ pub fn set_system_time(_time: std::time::SystemTime) -> std::io::Result<()> {
+     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+ }
+diff --git a/crates/platform/src/mem.rs b/crates/platform/src/mem.rs
+index dc483bc..04976c2 100644
+--- a/crates/platform/src/mem.rs
++++ b/crates/platform/src/mem.rs
+@@ -427,6 +427,20 @@ pub fn release_free_memory() {
+     {
+         let _ = purge_jemalloc();
+     }
++    #[cfg(all(target_os = "linux", target_env = "ohos"))]
++    {
++        // OpenHarmony's `sysroot/usr/include/malloc.h` has no `M_PURGE` and libc exports no
++        // `malloc_trim`; `M_FLUSH_THREAD_CACHE` (-1002) flushes the calling thread's cache.
++        type Mallopt = unsafe extern "C" fn(libc::c_int, libc::c_int) -> libc::c_int;
++        const M_FLUSH_THREAD_CACHE: libc::c_int = -1002;
++        // SAFETY: `dlsym` is given a NUL-terminated name; `mallopt` takes plain integers.
++        unsafe {
++            let symbol = libc::dlsym(libc::RTLD_DEFAULT, c"mallopt".as_ptr());
++            if !symbol.is_null() {
++                std::mem::transmute::<*mut libc::c_void, Mallopt>(symbol)(M_FLUSH_THREAD_CACHE, 0);
++            }
++        }
++    }
+     #[cfg(target_os = "android")]
+     {
+         // The libc stub of API 24 and 25 has no `mallopt`, and a direct reference would fail to load there.
+diff --git a/crates/platform/src/sockopt.rs b/crates/platform/src/sockopt.rs
+index 79cd2ca..0b16d54 100644
+--- a/crates/platform/src/sockopt.rs
++++ b/crates/platform/src/sockopt.rs
+@@ -76,7 +76,7 @@ pub fn send_space<T: ?Sized>(_stream: &T) -> Option<usize> {
+ 
+ /// Whether TCP keep-alive may be turned on; mihomo keeps it off on Android whatever the profile
+ /// says (`component/keepalive/tcp_keepalive.go::SetDisableKeepAlive`).
+-pub const KEEP_ALIVE: bool = !cfg!(target_os = "android");
++pub const KEEP_ALIVE: bool = !cfg!(any(target_os = "android", target_env = "ohos"));
+ 
+ /// The keep-alive idle time and probe interval where the profile gives none or zero: sing-box's,
+ /// not the 15 s mihomo takes from Go.
+diff --git a/crates/tsnet/build_plan.rs b/crates/tsnet/build_plan.rs
+index 00381ad..a6c336a 100644
+--- a/crates/tsnet/build_plan.rs
++++ b/crates/tsnet/build_plan.rs
+@@ -124,8 +124,8 @@ pub struct GoTarget {
+ 
+ pub fn go_target(os: &str, env: &str, arch: &str) -> Option<GoTarget> {
+     let os = match os {
+-        // Go has no HarmonyOS port, and its Linux one assumes glibc or musl's ABI.
+-        _ if env == "ohos" => return None,
++        // Go has no HarmonyOS port of its own; go-ohos-port builds the openharmony target.
++        "linux" if env == "ohos" => "openharmony",
+         "macos" => "darwin",
+         "windows" => "windows",
+         "linux" => "linux",
+@@ -177,6 +177,13 @@ pub fn c_compiler(
+         }
+         "windows" if target.arch == "arm64" => ("aarch64-w64-mingw32-clang".into(), Vec::new()),
+         "windows" => ("gcc".into(), Vec::new()),
++        "openharmony" => match named {
++            Some(program) => {
++                link_flags = Some("-Wl,-soname,libconcord_tsnet.so".to_string());
++                (program.to_os_string(), Vec::new())
++            }
++            None => return Err("it names no C compiler for cgo".into()),
++        },
+         _ => match named {
+             Some(program) => (program.to_os_string(), Vec::new()),
+             None if native => ("cc".into(), Vec::new()),
+diff --git a/crates/tsnet/src/lib.rs b/crates/tsnet/src/lib.rs
+index 9536b5c..af04abb 100644
+--- a/crates/tsnet/src/lib.rs
++++ b/crates/tsnet/src/lib.rs
+@@ -19,6 +19,7 @@ use std::time::Duration;
+ use concord_common::{IpVersion, RawSocket};
+ 
+ mod host;
++mod library_paths;
+ mod rx_ring;
+ #[cfg(feature = "test-support")]
+ mod test_support;
+@@ -141,6 +142,16 @@ fn candidates(elevated: bool) -> Vec<PathBuf> {
+     if let Some(path) = std::env::var_os("CONCORD_TSNET_LIB").filter(|_| !elevated) {
+         out.push(PathBuf::from(path));
+     }
++    #[cfg(any(target_os = "linux", target_os = "android"))]
++    if let Some(dir) = library_paths::concord_library_dir() {
++        out.push(dir.join(LIBRARY_NAME));
++    }
++    #[cfg(target_env = "ohos")]
++    for path in library_paths::ohos_bundle_candidates() {
++        if !out.contains(&path) {
++            out.push(path);
++        }
++    }
+     if let Some(dir) = std::env::current_exe()
+         .ok()
+         .and_then(|exe| exe.parent().map(PathBuf::from))
+diff --git a/crates/tsnet/src/library_paths.rs b/crates/tsnet/src/library_paths.rs
+new file mode 100644
+index 0000000..03d2bc7
+--- /dev/null
++++ b/crates/tsnet/src/library_paths.rs
+@@ -0,0 +1,64 @@
++//! Where the Tailscale node library may sit on disk: beside the mapped Core, or in an OHOS bundle.
++
++use std::path::PathBuf;
++
++#[cfg(any(target_env = "ohos", test))]
++use super::LIBRARY_NAME;
++
++/// The directory of the `libconcord.so` this process mapped, which the library ships beside.
++#[cfg(any(target_os = "linux", target_os = "android"))]
++pub(super) fn concord_library_dir() -> Option<PathBuf> {
++    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
++    mapped_concord_library_dir(&maps)
++}
++
++#[cfg(any(target_os = "linux", target_os = "android"))]
++fn mapped_concord_library_dir(maps: &str) -> Option<PathBuf> {
++    maps.lines().find_map(|line| {
++        let path = line.split_whitespace().nth(5)?;
++        let path = path.strip_suffix(" (deleted)").unwrap_or(path);
++        let path = PathBuf::from(path);
++        (path.file_name()? == "libconcord.so").then(|| path.parent().map(PathBuf::from))?
++    })
++}
++
++/// The library's place in an OHOS bundle, for a Core whose `/proc/self/maps` is unreadable.
++#[cfg(any(target_env = "ohos", test))]
++pub(super) fn ohos_bundle_candidates() -> Vec<PathBuf> {
++    ["arm64", "arm64-v8a"]
++        .iter()
++        .map(|abi| {
++            PathBuf::from(format!(
++                "/data/storage/el1/bundle/libs/{abi}/{LIBRARY_NAME}"
++            ))
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[cfg(any(target_os = "linux", target_os = "android"))]
++    #[test]
++    fn the_library_is_looked_for_beside_the_mapped_core() {
++        let maps = "7f00-7f10 r-xp 00000000 00:00 0 /data/storage/el1/bundle/libs/arm64-v8a/libconcord.so\n\
++                    7f10-7f20 r-xp 00000000 00:00 0 /system/lib64/libc.so (deleted)\n";
++        assert_eq!(
++            mapped_concord_library_dir(maps),
++            Some(PathBuf::from("/data/storage/el1/bundle/libs/arm64-v8a"))
++        );
++        assert_eq!(mapped_concord_library_dir(""), None);
++    }
++
++    #[test]
++    fn ohos_falls_back_to_the_bundle_library_directories() {
++        assert_eq!(
++            ohos_bundle_candidates(),
++            vec![
++                PathBuf::from("/data/storage/el1/bundle/libs/arm64/libconcord_tsnet.so"),
++                PathBuf::from("/data/storage/el1/bundle/libs/arm64-v8a/libconcord_tsnet.so"),
++            ]
++        );
++    }
++}
+diff --git a/crates/tsnet/tests/build_plan.rs b/crates/tsnet/tests/build_plan.rs
+index 64f8a3b..e3bd0f3 100644
+--- a/crates/tsnet/tests/build_plan.rs
++++ b/crates/tsnet/tests/build_plan.rs
+@@ -40,7 +40,14 @@ fn each_platform_concord_ships_has_a_go_target() {
+     }
+     assert_eq!(build_plan::go_target("ios", "", "aarch64"), None);
+     assert_eq!(build_plan::go_target("linux", "", "arm"), None);
+-    assert_eq!(build_plan::go_target("linux", "ohos", "aarch64"), None);
++    assert_eq!(
++        build_plan::go_target("linux", "ohos", "aarch64"),
++        Some(GoTarget {
++            os: "openharmony",
++            arch: "arm64",
++            arm: None,
++        })
++    );
+ }
+ 
+ /// Programs a build looks for, each a file made to be run, in a directory on a `PATH`.
 diff --git a/rust-toolchain.toml b/rust-toolchain.toml
 index 7e773e2..34ab68b 100644
 --- a/rust-toolchain.toml

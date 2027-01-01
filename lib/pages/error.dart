@@ -28,6 +28,7 @@ class InitErrorApp extends StatelessWidget {
       colorScheme: seededColorScheme(
         seedColor: const Color(defaultPrimaryColor),
         brightness: brightness,
+        style: ColorStyle.vivid,
       ),
     );
   }

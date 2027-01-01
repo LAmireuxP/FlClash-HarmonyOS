@@ -60,7 +60,6 @@ void main() {
 
       expect(readTheme().themeMode, ThemeMode.system);
     });
-
     testWidgets('switches to light and back to dark', (tester) async {
       await pumpThemeView(tester);
 
@@ -98,7 +97,6 @@ void main() {
       }
       expect(find.byTooltip('Reset'), findsNothing);
     });
-
     testWidgets('picks a color and the style of its scheme', (tester) async {
       await pumpThemeView(tester);
 
@@ -451,15 +449,16 @@ void main() {
     testWidgets('opens the sheet immediately and reveals the font list with '
         'their own fonts once it has stopped', (tester) async {
       var reads = 0;
-      systemFontFamiliesReader = () async {
+      final families = Completer<List<String>>();
+      systemFontFamiliesReader = () {
         reads++;
-        return ['Arrival Sans'];
+        return families.future;
       };
       await pumpThemeView(tester);
 
       await tester.tap(onCard('Aa'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 120));
       expect(reads, 1);
       expect(
         isRouteMoving(tester.element(find.byType(FontFamilyView))),
@@ -468,6 +467,7 @@ void main() {
       expect(fontsIllustration, findsOneWidget);
       expect(inPage('Arrival Sans'), findsNothing);
 
+      families.complete(['Arrival Sans']);
       await pumpSettled(tester);
       expect(fontsIllustration, findsNothing);
       expect(inPage('Arrival Sans'), findsOneWidget);
@@ -526,7 +526,7 @@ void main() {
 
       await tester.tap(onCard('Aa'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 120));
       expect(fontsIllustration, findsOneWidget);
       expect(inPage('Default'), findsNothing);
 

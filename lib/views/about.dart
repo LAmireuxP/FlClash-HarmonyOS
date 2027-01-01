@@ -89,6 +89,18 @@ class AboutView extends ConsumerWidget {
     );
   }
 
+  double? _badgeRowHeight(BuildContext context, bool filledPrefixIcons) {
+    if (filledPrefixIcons) {
+      return null;
+    }
+    final textScale = ListTextScope.of(context);
+    final measure = MeasureScope.of(context);
+    return listRowExtent(
+      titleHeight: measure.textHeight(textScale.title),
+      subtitleHeight: measure.textHeight(textScale.subtitle),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
@@ -96,11 +108,7 @@ class AboutView extends ConsumerWidget {
       appUpdateStateProvider.select((state) => state is UpdateChecking),
     );
     final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
-    final badgeRowHeight = filledPrefixIcons
-        ? null
-        : MeasureScope.of(
-            context,
-          ).listTwoLineRowHeight(ListTextScope.of(context));
+    final badgeRowHeight = _badgeRowHeight(context, filledPrefixIcons);
 
     Widget buildLeading(Glyph glyph) {
       if (filledPrefixIcons) return GlyphIcon(glyph);

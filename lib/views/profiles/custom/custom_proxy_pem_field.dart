@@ -90,7 +90,16 @@ class _ProxyPemViewState extends ConsumerState<ProxyPemView> {
   }
 
   Future<void> _handlePaste() async {
-    final data = await Clipboard.getData('text/plain');
+    final ClipboardData? data;
+    try {
+      data = await Clipboard.getData('text/plain');
+    } catch (error) {
+      commonPrint.log(
+        'Unable to read the clipboard: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return;
+    }
     final text = data?.text;
     if (text == null || text.isEmpty || !mounted) {
       return;

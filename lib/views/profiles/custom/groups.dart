@@ -14,7 +14,12 @@ import 'group_edit.dart';
 
 export 'group_edit.dart' show EditProxyGroupView;
 
-double get _groupRowExtent => globalState.measure.listTwoLineRowHeight();
+double get _groupRowExtent => listRowExtent(
+  titleHeight: globalState.measure.textHeight(ListTextScale.regular.title),
+  subtitleHeight: globalState.measure.textHeight(
+    ListTextScale.regular.subtitle,
+  ),
+);
 
 /// Keeps the actions on the groups in their own header, off the page bar,
 /// which belongs to the whole profile.
@@ -244,7 +249,7 @@ class _CustomProxyGroupsSectionState
               SliverPrismReorderableList(
                 itemBuilder: (_, index) => itemAt(index),
                 itemCount: proxyGroups.length,
-                itemExtent: _groupRowExtent,
+                estimatedItemExtent: _groupRowExtent,
                 proxyDecorator: (child, index, animation) =>
                     commonProxyDecorator(itemAt(index), index, animation),
                 onReorderItem: _handleReorder,

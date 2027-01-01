@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/outer_shadows.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 enum AuraTone { card, block, inset }
@@ -83,4 +85,84 @@ class AuraMaterial extends StatelessWidget {
       child: child,
     );
   }
+}
+
+class AuraOuterShadow extends StatelessWidget {
+  const AuraOuterShadow({
+    super.key,
+    required this.shape,
+    required this.shadows,
+    required this.child,
+  });
+
+  final OutlinedBorder shape;
+  final List<BoxShadow>? shadows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shadows = this.shadows;
+    if (shadows == null || shadows.isEmpty) {
+      return child;
+    }
+    return CustomPaint(
+      painter: _AuraOuterShadowPainter(
+        shape: shape,
+        shadows: shadows,
+        textDirection: Directionality.of(context),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _AuraOuterShadowPainter extends CustomPainter {
+  const _AuraOuterShadowPainter({
+    required this.shape,
+    required this.shadows,
+    required this.textDirection,
+  });
+
+  final OutlinedBorder shape;
+  final List<BoxShadow> shadows;
+  final TextDirection textDirection;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final rect = Offset.zero & size;
+    paintOuterShadows(
+      canvas,
+      shape.getOuterPath(rect, textDirection: textDirection),
+      rect,
+      shadows,
+      (shadow) {
+        final paint = shadow.toPaint();
+        final shadowRect = rect
+            .shift(shadow.offset)
+            .inflate(shadow.spreadRadius);
+        if (shape.preferPaintInterior) {
+          shape.paintInterior(
+            canvas,
+            shadowRect,
+            paint,
+            textDirection: textDirection,
+          );
+        } else {
+          canvas.drawPath(
+            shape.getOuterPath(shadowRect, textDirection: textDirection),
+            paint,
+          );
+        }
+      },
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AuraOuterShadowPainter oldDelegate) =>
+      oldDelegate.shape != shape ||
+      !listEquals(oldDelegate.shadows, shadows) ||
+      oldDelegate.textDirection != textDirection;
 }

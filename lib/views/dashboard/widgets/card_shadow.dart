@@ -22,59 +22,46 @@ class _CardShadowPainter extends CustomPainter {
       return;
     }
     final rect = Offset.zero & size;
-    canvas.save();
-    if (opaque) {
-      final inset = _straightFrom(rect);
-      if (inset != null) {
-        canvas
-          ..clipRect(
-            Rect.fromLTRB(
-              inset,
-              _fillRim,
-              size.width - inset,
-              size.height - _fillRim,
-            ),
-            clipOp: ClipOp.difference,
-          )
-          ..clipRect(
-            Rect.fromLTRB(
-              _fillRim,
-              inset,
-              size.width - _fillRim,
-              size.height - inset,
-            ),
-            clipOp: ClipOp.difference,
-          );
-      }
-    } else {
-      final reach = shadows.fold(
-        0.0,
-        (reach, shadow) => math.max(
-          reach,
-          shadow.offset.distance +
-              math.max(0.0, shadow.spreadRadius) +
-              shadow.blurSigma * 3 +
-              1.0,
-        ),
-      );
-      canvas.clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(reach))
-          ..addPath(
-            shape.getOuterPath(rect, textDirection: textDirection),
-            Offset.zero,
-          ),
-      );
-    }
-    for (final shadow in shadows) {
-      shape.paintInterior(
+    void drawShadow(BoxShadow shadow) => shape.paintInterior(
+      canvas,
+      rect.shift(shadow.offset).inflate(shadow.spreadRadius),
+      shadow.toPaint(),
+      textDirection: textDirection,
+    );
+    if (!opaque) {
+      paintOuterShadows(
         canvas,
-        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-        shadow.toPaint(),
-        textDirection: textDirection,
+        shape.getOuterPath(rect, textDirection: textDirection),
+        rect,
+        shadows,
+        drawShadow,
       );
+      return;
     }
+    canvas.save();
+    final inset = _straightFrom(rect);
+    if (inset != null) {
+      canvas
+        ..clipRect(
+          Rect.fromLTRB(
+            inset,
+            _fillRim,
+            size.width - inset,
+            size.height - _fillRim,
+          ),
+          clipOp: ClipOp.difference,
+        )
+        ..clipRect(
+          Rect.fromLTRB(
+            _fillRim,
+            inset,
+            size.width - _fillRim,
+            size.height - inset,
+          ),
+          clipOp: ClipOp.difference,
+        );
+    }
+    shadows.forEach(drawShadow);
     canvas.restore();
   }
 

@@ -34,6 +34,7 @@ class _GroupTabsState extends State<GroupTabs> {
   final _scrollController = ScrollController();
   final _hasMore = ValueNotifier(false);
   final _fade = ValueNotifier(0.0);
+  final _tabsKey = GlobalKey();
   late final _selected = ValueNotifier(widget.controller.index);
   _TabExtents? _extents;
 
@@ -207,31 +208,40 @@ class _GroupTabsState extends State<GroupTabs> {
                     child: liquid
                         ? ValueListenableBuilder<double>(
                             valueListenable: _fade,
-                            builder: (context, fade, child) => ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (bounds) {
-                                final width = bounds.width;
-                                final alpha = fade.clamp(0.0, 1.0);
-                                final stop = width > 0
-                                    ? 1 - min(_fadeExtent, width) / width
-                                    : 1.0;
-                                return LinearGradient(
-                                  begin: isLtr
-                                      ? Alignment.centerLeft
-                                      : Alignment.centerRight,
-                                  end: isLtr
-                                      ? Alignment.centerRight
-                                      : Alignment.centerLeft,
-                                  colors: [
-                                    const Color(0xFFFFFFFF),
-                                    const Color(0xFFFFFFFF),
-                                    Color.fromRGBO(255, 255, 255, 1 - alpha),
-                                  ],
-                                  stops: [0, stop, 1],
-                                ).createShader(bounds);
-                              },
-                              child: child,
-                            ),
+                            builder: (context, fade, child) {
+                              final tabs = KeyedSubtree(
+                                key: _tabsKey,
+                                child: child!,
+                              );
+                              if (fade <= 0) {
+                                return tabs;
+                              }
+                              return ShaderMask(
+                                blendMode: BlendMode.dstIn,
+                                shaderCallback: (bounds) {
+                                  final width = bounds.width;
+                                  final alpha = fade.clamp(0.0, 1.0);
+                                  final stop = width > 0
+                                      ? 1 - min(_fadeExtent, width) / width
+                                      : 1.0;
+                                  return LinearGradient(
+                                    begin: isLtr
+                                        ? Alignment.centerLeft
+                                        : Alignment.centerRight,
+                                    end: isLtr
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    colors: [
+                                      const Color(0xFFFFFFFF),
+                                      const Color(0xFFFFFFFF),
+                                      Color.fromRGBO(255, 255, 255, 1 - alpha),
+                                    ],
+                                    stops: [0, stop, 1],
+                                  ).createShader(bounds);
+                                },
+                                child: tabs,
+                              );
+                            },
                             child: tabs,
                           )
                         : CustomPaint(

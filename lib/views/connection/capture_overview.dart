@@ -332,7 +332,6 @@ class _Throughput extends ConsumerWidget {
                       color: down
                           ? context.colorScheme.primary
                           : colors.series2,
-                      baselineRatio: 1,
                     ),
                 ],
               ),

@@ -58,6 +58,7 @@ class ChangelogBuilder {
         if (!version.prerelease) version.tag: version,
     };
     final boundaryTag = VersionTag.tryParse(boundary);
+    final boundaryName = _boundaryName(boundaryTag);
     final stable = git
         .stableTags()
         .where((tag) => boundaryTag == null || tag.compareTo(boundaryTag) > 0)
@@ -68,7 +69,7 @@ class ChangelogBuilder {
 
     if (pending != null && !git.tagExists(pending.tag)) {
       final commits = git.commits(
-        from: stable.isEmpty ? boundaryTag?.name : stable.first.name,
+        from: stable.isEmpty ? boundaryName : stable.first.name,
         to: 'HEAD',
       );
       commitIdsByTag[pending.tag] = _idsOf(commits);
@@ -87,7 +88,7 @@ class ChangelogBuilder {
       final tag = stable[index];
       final previous = index + 1 < stable.length
           ? stable[index + 1].name
-          : boundaryTag?.name;
+          : boundaryName;
       final commits = git.commits(from: previous, to: tag.name);
       commitIdsByTag[tag.name] = _idsOf(commits);
       final existing = kept[tag.name];
@@ -114,6 +115,16 @@ class ChangelogBuilder {
 
   Set<String> _idsOf(List<RawCommit> commits) =>
       commits.map((commit) => commit.shortHash).toSet();
+
+  String _boundaryName(VersionTag? boundaryTag) {
+    if (boundaryTag == null) {
+      return boundary;
+    }
+    if (git.tagExists(boundaryTag.name)) {
+      return boundaryTag.name;
+    }
+    return git.root();
+  }
 }
 
 final _frozenComment = RegExp(r'\s*<!--.*?-->', dotAll: true);

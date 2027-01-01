@@ -31,20 +31,6 @@ class ToolsView extends ConsumerStatefulWidget {
 }
 
 class _ToolViewState extends ConsumerState<ToolsView> {
-  late final ScrollController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = sheetScrollController(context);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
   Widget _buildNavigationMenuItem(NavigationItem navigationItem) {
     return ListItem.open(
       leading: GlyphIcon(navigationItem.glyph),
@@ -71,7 +57,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       items: [
         const _NetworkItem(),
         const _DnsItem(),
-        if (system.isAndroid) const _AccessItem(),
+        if (system.isMobile) const _AccessItem(),
         const TailscaleEntry(),
       ],
     );
@@ -112,12 +98,13 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       title: context.appLocalizations.tools,
       isLoading: ref.watch(loadingProvider(LoadingTag.mitm)),
       body: Builder(
-        builder: (context) => SectionsView.builder(
-          key: toolsStoreKey,
-          controller: _controller,
-          itemCount: items.length,
-          itemBuilder: (_, index) => items[index],
-          bottom: 20,
+        builder: (context) => PrimaryScrollController.none(
+          child: SectionsView.builder(
+            key: toolsStoreKey,
+            itemCount: items.length,
+            itemBuilder: (_, index) => items[index],
+            bottom: 20,
+          ),
         ),
       ),
     );

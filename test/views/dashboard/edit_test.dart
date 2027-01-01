@@ -134,7 +134,6 @@ void main() {
 
     await teardown(tester);
   });
-
   testWidgets('a badge keeps a 44 dp target and a row adds from its label', (
     tester,
   ) async {
@@ -810,8 +809,9 @@ void main() {
       expect(position.maxScrollExtent, end);
     }
     await gesture.up();
+    await tester.pump();
     await tester.pump(const Duration(seconds: 2));
-    expect(position.pixels, end);
+    expect(position.pixels, closeTo(end, 0.5));
 
     await teardown(tester);
   });

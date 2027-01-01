@@ -150,9 +150,19 @@ void main() {
       final clicks = countClicks(tester);
 
       Future<void> update() async {
-        final node = tester.getSemantics(find.byType(CustomScrollView));
+        final node = find.semantics
+            .byAction(SemanticsAction.customAction)
+            .evaluate()
+            .where(
+              (node) =>
+                  node.getSemanticsData().customSemanticsActionIds?.any(
+                    (id) =>
+                        CustomSemanticsAction.getAction(id)?.label == 'Update',
+                  ) ??
+                  false,
+            )
+            .single;
         final id = node.getSemanticsData().customSemanticsActionIds!.single;
-        expect(CustomSemanticsAction.getAction(id)?.label, 'Update');
         tester.semantics.performAction(
           find.semantics.byPredicate((other) => other.id == node.id),
           SemanticsAction.customAction,

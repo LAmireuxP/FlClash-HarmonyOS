@@ -1,5 +1,17 @@
 part of '../action.dart';
 
+List<Package> _mergePackages(List<Package> current, List<Package> incoming) {
+  final byName = {for (final package in current) package.packageName: package};
+  final order = [for (final package in current) package.packageName];
+  for (final package in incoming) {
+    if (!byName.containsKey(package.packageName)) {
+      order.add(package.packageName);
+    }
+    byName[package.packageName] = package;
+  }
+  return [for (final name in order) byName[name]!];
+}
+
 @Riverpod(keepAlive: true)
 class SystemAction extends _$SystemAction {
   CoreController get _core => ref.read(coreHandlerProvider);
@@ -9,12 +21,77 @@ class SystemAction extends _$SystemAction {
   @override
   void build() {}
 
+  bool get usesPackagePicker => system.isOhos;
+
+  bool get requiresInstalledAppsPermission => !system.isOhos;
+
+  bool get supportsChinaPackageNames => !system.isOhos;
+
   Future<List<Package>> getPackages() async {
     final packages = await app?.getPackages() ?? [];
     if (!listEquals(packages, ref.read(packagesProvider))) {
       ref.read(packagesProvider.notifier).value = packages;
     }
     return ref.read(packagesProvider);
+  }
+
+  Future<List<Package>> requestPackages() async =>
+      await app?.selectPackages() ?? const [];
+
+  Future<List<Package>> selectPackages() async {
+    final selected = await requestPackages();
+    if (selected.isEmpty) {
+      return const [];
+    }
+    final current = ref.read(packagesProvider);
+    final merged = _mergePackages(current, selected);
+    if (!listEquals(merged, current)) {
+      ref.read(packagesProvider.notifier).value = merged;
+    }
+    await cachePackageLabels(selected);
+    return selected;
+  }
+
+  Future<void> cachePackageLabels(Iterable<Package> packages) async {
+    final stored = await preferences.getPackageLabels();
+    final next = {...stored};
+    for (final package in packages) {
+      final label = package.label;
+      if (label.isEmpty) {
+        continue;
+      }
+      next[package.packageName] = label;
+    }
+    if (!mapEquals(next, stored)) {
+      await preferences.savePackageLabels(next);
+    }
+  }
+
+  Future<void> hydratePackages(Iterable<String> packageNames) async {
+    final labels = await preferences.getPackageLabels();
+    final current = ref.read(packagesProvider);
+    final known = {for (final package in current) package.packageName};
+    final names = {...labels.keys, ...packageNames};
+    final added = <Package>[];
+    for (final name in names) {
+      if (name.isEmpty || known.contains(name)) {
+        continue;
+      }
+      added.add(
+        Package(
+          packageName: name,
+          label: labels[name] ?? name,
+          system: false,
+          internet: true,
+          lastUpdateTime: 0,
+        ),
+      );
+    }
+    if (added.isEmpty) {
+      return;
+    }
+    ref.read(packagesProvider.notifier).value = [...current, ...added];
+    await cachePackageLabels(current);
   }
 
   Future<List<String>> getChinaPackageNames() async {
