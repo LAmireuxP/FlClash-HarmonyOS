@@ -4,7 +4,11 @@
 
 **Features**
 
-- **ohos** Bundle the Tailscale `libconcord_tsnet.so` with a sandbox path fallback, add the system per-app proxy picker with persisted app labels, upgrade prism_ui to 0.2.0 with Liquid Aura and Glass motion and shadows, set a 1400 MTU with network retry backoff, write timestamped native crash diagnostics into the BootGuard path, and cover the ArkTS and Flutter sides with offline tests and localized resources (eaa5880)
+- **ohos** Bundle the Tailscale `libconcord_tsnet.so` with a sandbox path fallback, add the system per-app proxy picker with persisted app labels, upgrade prism_ui to 0.2.0 with Liquid Aura and Glass motion and shadows, set a 1400 MTU with network retry backoff, write timestamped native crash diagnostics into the BootGuard path, and cover the ArkTS and Flutter sides with offline tests and localized resources. (eaa5880)
+
+**Bug Fixes**
+
+- **ohos** Support cross-app clipboard paste on HarmonyOS using the zero-permission PasteButton security component with keyboard avoidance and synchronous clipboard reads (9238e9b)
 
 ## v1.0.2 (2026-12-30)
 
